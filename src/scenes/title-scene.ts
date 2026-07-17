@@ -12,12 +12,12 @@ interface MenuItem {
 
 export class TitleScene extends Scene {
   private menuItems: Phaser.GameObjects.Text[] = [];
+  private menuData: MenuItem[] = [];
   private selectedIndex = 0;
   private menuContainer!: Phaser.GameObjects.Container;
   private settingsPanel?: SettingsPanel;
   private settingsSystem!: SettingsSystem;
   private saveSystem!: SaveSystem;
-  private confirmKey!: Phaser.Input.Keyboard.Key;
 
   constructor() {
     super({ key: 'TitleScene' });
@@ -28,6 +28,12 @@ export class TitleScene extends Scene {
 
     this.settingsSystem = new SettingsSystem();
     this.saveSystem = new SaveSystem();
+
+    // Scene instances persist across restarts: clear state from a previous
+    // visit so we never touch Text objects destroyed on scene shutdown.
+    this.menuItems = [];
+    this.menuData = [];
+    this.selectedIndex = 0;
 
     // Title background with fallback
     const hasBgTexture = this.textures.exists('bg_title');
@@ -93,13 +99,16 @@ export class TitleScene extends Scene {
     this.createMenu();
     this.createSettingsPanel();
 
-    this.confirmKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
-
-    this.input.keyboard?.on('keydown-UP', () => this.moveSelection(-1));
-    this.input.keyboard?.on('keydown-DOWN', () => this.moveSelection(1));
-    this.input.keyboard?.on('keydown-W', () => this.moveSelection(-1));
-    this.input.keyboard?.on('keydown-S', () => this.moveSelection(1));
-    this.confirmKey.on('down', () => this.confirmSelection());
+    // The keyboard plugin can be absent (e.g. input disabled); mouse/touch
+    // menu interaction keeps working in that case.
+    const keyboard = this.input.keyboard;
+    if (keyboard) {
+      keyboard.on('keydown-UP', () => this.moveSelection(-1));
+      keyboard.on('keydown-DOWN', () => this.moveSelection(1));
+      keyboard.on('keydown-W', () => this.moveSelection(-1));
+      keyboard.on('keydown-S', () => this.moveSelection(1));
+      keyboard.on('keydown-ENTER', () => this.confirmSelection());
+    }
   }
 
   private createMenu(): void {
@@ -107,7 +116,7 @@ export class TitleScene extends Scene {
 
     const hasSave = this.saveSystem.hasSave();
 
-    const menuData: MenuItem[] = [
+    this.menuData = [
       {
         label: '开始游戏',
         action: () => this.startNewGame(),
@@ -128,8 +137,8 @@ export class TitleScene extends Scene {
     const startY = this.cameras.main.height / 2 + 10;
     const gap = 20;
 
-    for (let i = 0; i < menuData.length; i++) {
-      const item = menuData[i];
+    for (let i = 0; i < this.menuData.length; i++) {
+      const item = this.menuData[i];
       const text = this.add.text(
         this.cameras.main.width / 2,
         startY + i * gap,
@@ -164,14 +173,13 @@ export class TitleScene extends Scene {
   }
 
   private updateMenuHighlight(): void {
-    const hasSave = this.saveSystem.hasSave();
     for (let i = 0; i < this.menuItems.length; i++) {
       const text = this.menuItems[i];
       if (i === this.selectedIndex) {
         text.setColor('#4a90d9');
         text.setBackgroundColor('#1a3a5a');
       } else {
-        const enabled = i !== 1 || hasSave;
+        const enabled = this.menuData[i]?.enabled ?? false;
         text.setColor(enabled ? '#aaaaaa' : '#555555');
         text.setBackgroundColor('#00000000');
       }
@@ -179,43 +187,56 @@ export class TitleScene extends Scene {
   }
 
   private moveSelection(dir: number): void {
-    const hasSave = this.saveSystem.hasSave();
-    let next = this.selectedIndex + dir;
-    next = Math.max(0, Math.min(this.menuItems.length - 1, next));
-    // Skip disabled items
-    if (next === 1 && !hasSave) {
-      if (dir > 0) next = 2;
-      else next = 0;
+    const count = this.menuData.length;
+    if (count === 0) return;
+
+    // Skip disabled entries generically (works for any menu layout).
+    let next = this.selectedIndex;
+    for (let step = 0; step < count; step++) {
+      next += dir;
+      if (next < 0 || next >= count) break; // clamp at edges, no wrap-around
+      if (this.menuData[next].enabled) {
+        this.selectedIndex = next;
+        this.updateMenuHighlight();
+        return;
+      }
     }
-    this.selectedIndex = next;
-    this.updateMenuHighlight();
   }
 
   private confirmSelection(): void {
     if (this.settingsPanel?.isOpen()) return;
 
-    const hasSave = this.saveSystem.hasSave();
-    if (this.selectedIndex === 1 && !hasSave) return;
+    const item = this.menuData[this.selectedIndex];
+    if (!item?.enabled) return;
 
-    const actions = [
-      () => this.startNewGame(),
-      () => this.continueGame(),
-      () => this.openSettings(),
-    ];
-    actions[this.selectedIndex]();
+    item.action();
   }
 
   private startNewGame(): void {
+    // OverworldScene unconditionally restores story state from any existing
+    // save, so a real "new game" must clear the old save first.
+    if (this.saveSystem.hasSave()) {
+      this.saveSystem.delete();
+    }
     this.scene.start('OverworldScene');
   }
 
   private continueGame(): void {
     const saveData = this.saveSystem.load();
-    if (!saveData) return;
+    const position = saveData?.player?.position;
+    if (
+      !saveData ||
+      !position ||
+      !Number.isFinite(position.x) ||
+      !Number.isFinite(position.y)
+    ) {
+      console.warn('[TitleScene] Save data missing or corrupt; cannot continue.');
+      return;
+    }
 
     this.scene.start('OverworldScene', {
-      playerX: saveData.player.position.x,
-      playerY: saveData.player.position.y,
+      playerX: position.x,
+      playerY: position.y,
     });
   }
 

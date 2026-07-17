@@ -50,6 +50,13 @@ export interface StoryFlags {
   morality: number;
 }
 
+// Precomputed evaluation order: hidden endings first (in declaration order),
+// then standard endings. Computed once instead of filtering per call.
+const ENDINGS_BY_PRIORITY: EndingData[] = [
+  ...ENDINGS.filter((e) => e.condition.hidden),
+  ...ENDINGS.filter((e) => !e.condition.hidden),
+];
+
 export class EndingSystem {
   private eventEmitter = new EventEmitter();
 
@@ -62,24 +69,17 @@ export class EndingSystem {
   }
 
   calculateEnding(flags: StoryFlags): EndingType {
-    // Check hidden endings first (highest priority)
-    for (const ending of ENDINGS) {
-      if (!ending.condition.hidden) continue;
+    for (const ending of ENDINGS_BY_PRIORITY) {
       if (this.matchesCondition(ending, flags)) {
         this.emit('ending_calculated', { ending: ending.id, name: ending.name });
         return ending.id;
       }
     }
 
-    // Then check standard endings
-    for (const ending of ENDINGS) {
-      if (ending.condition.hidden) continue;
-      if (this.matchesCondition(ending, flags)) {
-        this.emit('ending_calculated', { ending: ending.id, name: ending.name });
-        return ending.id;
-      }
-    }
-
+    // No condition matched (e.g. chapter1_complete missing): fall back to
+    // neutral and notify listeners for consistency with matched endings.
+    const fallback = this.getEndingData('neutral');
+    this.emit('ending_calculated', { ending: 'neutral', name: fallback?.name ?? 'neutral' });
     return 'neutral';
   }
 

@@ -114,5 +114,77 @@
     "category": "quest",
     "iconColor": 16776960,
     "maxStack": 1
+  },
+  {
+    "id": "suspect_pill",
+    "name": "可疑的丹药",
+    "description": "红绡私下给予的「生灵丹」，散发着一丝若有若无的血腥味，绝不可声张",
+    "category": "quest",
+    "iconColor": 8388608,
+    "maxStack": 1
+  },
+  {
+    "id": "basic_sword_manual",
+    "name": "噬灵剑诀·入门式",
+    "description": "萧寒赠予的剑诀抄本，记载着禁术《噬灵剑诀》的入门式，不可让旁人看到",
+    "category": "quest",
+    "iconColor": 3355443,
+    "maxStack": 1
+  },
+  {
+    "id": "torn_map",
+    "name": "残缺地图",
+    "description": "神秘信件中夹带的地图碎片，指向后山某处名为「封印之地」的所在",
+    "category": "quest",
+    "iconColor": 12734814,
+    "maxStack": 1
+  },
+  {
+    "id": "dark_cloth",
+    "name": "魔道黑布",
+    "description": "魔道探子身上掉落的黑色布料，残留着阴冷诡异的气息",
+    "category": "material",
+    "iconColor": 2236962,
+    "maxStack": 99
+  },
+  {
+    "id": "wolf_fang",
+    "name": "灵狼之牙",
+    "description": "灵狼脱落的獠牙，锋利坚韧，是上好的锻造材料",
+    "category": "material",
+    "iconColor": 15263464,
+    "maxStack": 99
+  },
+  {
+    "id": "corrupted_essence",
+    "name": "腐化精华",
+    "description": "腐化灵体消散后残留的精华，蕴含着浑浊而不祥的灵力",
+    "category": "material",
+    "iconColor": 52224,
+    "maxStack": 99
+  },
+  {
+    "id": "basic_manual",
+    "name": "基础心法",
+    "description": "天剑宗入门弟子修习的基础心法，可固本培元、打牢根基",
+    "category": "quest",
+    "iconColor": 3836581,
+    "maxStack": 1
+  },
+  {
+    "id": "brother_token",
+    "name": "大师兄的信物",
+    "description": "萧寒随身携带的剑穗，看似普通，似乎对他意义非凡",
+    "category": "quest",
+    "iconColor": 12618027,
+    "maxStack": 1
+  },
+  {
+    "id": "cat_hair",
+    "name": "灵猫毛发",
+    "description": "小师妹的灵猫掉落的一撮柔软毛发，带着淡淡的灵气",
+    "category": "quest",
+    "iconColor": 16777215,
+    "maxStack": 1
   }
 ]

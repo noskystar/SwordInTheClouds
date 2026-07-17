@@ -79,12 +79,15 @@ export class AffectionSystem {
     state.level = this.calculateLevel(state.value);
     const actualDelta = state.value - oldValue;
 
-    this.emit('affection_changed', {
-      characterId,
-      oldValue,
-      newValue: state.value,
-      delta: actualDelta,
-    });
+    // Only notify when the value actually moved (delta may be fully clamped).
+    if (actualDelta !== 0) {
+      this.emit('affection_changed', {
+        characterId,
+        oldValue,
+        newValue: state.value,
+        delta: actualDelta,
+      });
+    }
 
     if (state.level !== oldLevel) {
       this.emit('affection_level_changed', {
@@ -108,14 +111,16 @@ export class AffectionSystem {
       return false;
     }
 
-    this.changeAffection(event.characterId, event.affectionChange);
+    const newState = this.changeAffection(event.characterId, event.affectionChange);
 
     const characterEvents = this.events.get(event.characterId);
     if (characterEvents) {
       characterEvents.push(event);
     }
 
-    this.emit('affection_event_triggered', { event, state: this.states.get(event.characterId) });
+    // Emit a snapshot so listeners cannot observe later mutations of the
+    // live state object.
+    this.emit('affection_event_triggered', { event, state: newState ?? { ...state } });
     return true;
   }
 
@@ -124,9 +129,10 @@ export class AffectionSystem {
   }
 
   isLevelAtLeast(characterId: string, level: AffectionLevel): boolean {
-    const currentLevel = this.getAffectionLevel(characterId);
-    const levels = Object.keys(AFFECTION_THRESHOLDS) as AffectionLevel[];
-    return levels.indexOf(currentLevel) >= levels.indexOf(level);
+    // Compare threshold values instead of relying on object key order.
+    return (
+      AFFECTION_THRESHOLDS[this.getAffectionLevel(characterId)] >= AFFECTION_THRESHOLDS[level]
+    );
   }
 
   private calculateLevel(value: number): AffectionLevel {
@@ -134,7 +140,10 @@ export class AffectionSystem {
     let currentLevel: AffectionLevel = 'stranger';
 
     for (const level of levels) {
-      if (value >= AFFECTION_THRESHOLDS[level]) {
+      if (
+        value >= AFFECTION_THRESHOLDS[level] &&
+        AFFECTION_THRESHOLDS[level] >= AFFECTION_THRESHOLDS[currentLevel]
+      ) {
         currentLevel = level;
       }
     }

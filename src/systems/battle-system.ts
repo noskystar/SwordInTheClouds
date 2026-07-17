@@ -6,6 +6,7 @@ import type {
   BattleResult,
   BattleReward,
   Buff,
+  BuffType,
   ComboSkillData,
   EnemyData,
   FiveElement,
@@ -23,6 +24,15 @@ export const DEFEND_DAMAGE_REDUCTION = 0.5;
 export const ELEMENT_ADVANTAGE = 1.3;
 export const ELEMENT_DISADVANTAGE = 0.7;
 export const BASE_FLEE_CHANCE = 0.5;
+export const FLEE_CHANCE_MIN = 0.1;
+export const FLEE_CHANCE_MAX = 0.9;
+export const FLEE_LEVEL_FACTOR = 0.05;
+export const ENEMY_SKILL_CHANCE = 0.4;
+export const ULTIMATE_BASE_POWER = 80;
+export const ULTIMATE_POWER_PER_LEVEL = 5;
+
+const DAMAGE_VARIANCE_MIN = 0.9;
+const DAMAGE_VARIANCE_RANGE = 0.2;
 
 const ELEMENT_ADVANTAGE_MAP: Record<FiveElement, FiveElement> = {
   metal: 'wood',
@@ -31,6 +41,14 @@ const ELEMENT_ADVANTAGE_MAP: Record<FiveElement, FiveElement> = {
   water: 'fire',
   fire: 'metal',
 };
+
+export type BattleTurnState = 'idle' | 'waiting_for_player' | 'executing' | 'ended';
+
+export interface RecentAction {
+  entityId: string;
+  element: FiveElement;
+  actionType: string;
+}
 
 export interface PlayerBattleStats {
   id: string;
@@ -47,15 +65,24 @@ export interface PlayerBattleStats {
 }
 
 export class BattleSystem {
+  private static readonly STAT_BUFF_TYPES: Record<
+    'attack' | 'defense' | 'speed',
+    { up: BuffType; down: BuffType }
+  > = {
+    attack: { up: 'atk_up', down: 'atk_down' },
+    defense: { up: 'def_up', down: 'def_down' },
+    speed: { up: 'spd_up', down: 'spd_down' },
+  };
+
   private eventEmitter = new EventEmitter();
   private entities = new Map<string, BattleEntity>();
   private playerId: string;
-  private turnState: 'idle' | 'waiting_for_player' | 'executing' | 'ended' = 'idle';
+  private turnState: BattleTurnState = 'idle';
   private battleResult?: BattleResult;
   private rewards?: BattleReward;
   private skillData = new Map<string, SkillData>();
   private comboData = new Map<string, ComboSkillData>();
-  private recentActions: { entityId: string; element: FiveElement; actionType: string }[] = [];
+  private recentActions: RecentAction[] = [];
   private defendingEntities = new Set<string>();
   private pendingTurnEntityId?: string;
   private currentActionType?: string;
@@ -146,14 +173,16 @@ export class BattleSystem {
 
       entity.atbGauge += entity.speed * delta * ATB_FACTOR;
 
+      if (entity.atbGauge < ATB_GAUGE_MAX) continue;
+
       if (entity.buffs.some((b) => b.type === 'stun')) {
-        if (entity.atbGauge >= ATB_GAUGE_MAX) {
-          entity.atbGauge = 0;
-        }
+        // Stunned entities forfeit their turn; tick stun duration so it can expire.
+        entity.atbGauge = 0;
+        this.tickStunBuffs(entity);
         continue;
       }
 
-      if (entity.atbGauge >= ATB_GAUGE_MAX && entity.atbGauge > highestGauge) {
+      if (entity.atbGauge > highestGauge) {
         highestGauge = entity.atbGauge;
         readyEntityId = entity.id;
       }
@@ -166,6 +195,8 @@ export class BattleSystem {
 
       this.tickBuffsAtTurnStart(entity);
       if (!entity.isAlive) {
+        // Entity died at turn start (e.g. poison); keep the state machine clean.
+        this.pendingTurnEntityId = undefined;
         return readyEntityId;
       }
       this.applyDefendBonus(entity);
@@ -233,9 +264,16 @@ export class BattleSystem {
 
   private handleFlee(entity: BattleEntity): void {
     const aliveEnemies = this.getAliveEnemies();
-    const avgEnemyLevel = aliveEnemies.reduce((sum, e) => sum + e.level, 0) / aliveEnemies.length;
+    // Guard against division by zero when no living enemies remain.
+    const avgEnemyLevel =
+      aliveEnemies.length > 0
+        ? aliveEnemies.reduce((sum, e) => sum + e.level, 0) / aliveEnemies.length
+        : entity.level;
     const levelDiff = entity.level - avgEnemyLevel;
-    const fleeChance = Math.min(0.9, Math.max(0.1, BASE_FLEE_CHANCE + levelDiff * 0.05));
+    const fleeChance = Math.min(
+      FLEE_CHANCE_MAX,
+      Math.max(FLEE_CHANCE_MIN, BASE_FLEE_CHANCE + levelDiff * FLEE_LEVEL_FACTOR)
+    );
     const success = Math.random() < fleeChance;
 
     this.emit('flee_attempted', { type: 'flee_attempted', success } as BattleEvent);
@@ -285,7 +323,7 @@ export class BattleSystem {
     source.swordIntent = 0;
     this.emit('sword_intent_changed', { type: 'sword_intent_changed', entityId: source.id, value: 0 } as BattleEvent);
 
-    const power = 80 + source.level * 5;
+    const power = ULTIMATE_BASE_POWER + source.level * ULTIMATE_POWER_PER_LEVEL;
     const target = targetId ? this.entities.get(targetId) : null;
 
     if (target && target.isAlive) {
@@ -347,9 +385,11 @@ export class BattleSystem {
     power: number,
     element: FiveElement
   ): number {
+    // Sanitize power so NaN/Infinity/negative data cannot corrupt entity HP.
+    const safePower = Number.isFinite(power) ? Math.max(0, power) : 0;
     const effectiveAttack = this.getEffectiveStat(source, 'attack');
     const effectiveDefense = this.getEffectiveStat(target, 'defense');
-    let damage = Math.max(1, Math.floor(power + effectiveAttack - effectiveDefense));
+    let damage = Math.max(1, Math.floor(safePower + effectiveAttack - effectiveDefense));
 
     const elementModifier = this.getElementModifier(element, target.element);
     damage = Math.floor(damage * elementModifier);
@@ -358,7 +398,7 @@ export class BattleSystem {
       damage = Math.floor(damage * DEFEND_DAMAGE_REDUCTION);
     }
 
-    const variance = 0.9 + Math.random() * 0.2;
+    const variance = DAMAGE_VARIANCE_MIN + Math.random() * DAMAGE_VARIANCE_RANGE;
     damage = Math.max(1, Math.floor(damage * variance));
 
     return damage;
@@ -433,6 +473,22 @@ export class BattleSystem {
     }
   }
 
+  /**
+   * Decrements stun durations for an entity whose turn was skipped while
+   * stunned, so stun can actually expire. Other buffs stay frozen because
+   * the entity never got a real turn start.
+   */
+  private tickStunBuffs(entity: BattleEntity): void {
+    for (const buff of [...entity.buffs]) {
+      if (buff.type !== 'stun') continue;
+      buff.duration -= 1;
+      if (buff.duration <= 0) {
+        entity.buffs = entity.buffs.filter((b) => b !== buff);
+        this.emit('buff_removed', { type: 'buff_removed', targetId: entity.id, buffType: buff.type } as BattleEvent);
+      }
+    }
+  }
+
   private checkBattleEnd(): void {
     const aliveEnemies = this.getAliveEnemies();
     const player = this.entities.get(this.playerId)!;
@@ -486,7 +542,7 @@ export class BattleSystem {
       .map((sid) => this.skillData.get(sid))
       .filter((s): s is SkillData => s !== undefined && entity.mp >= s.mpCost);
 
-    if (usableSkills.length > 0 && Math.random() < 0.4) {
+    if (usableSkills.length > 0 && Math.random() < ENEMY_SKILL_CHANCE) {
       const skill = usableSkills[Math.floor(Math.random() * usableSkills.length)];
       if (skill.targetType === 'all' || skill.targetType === 'self') {
         return { type: 'skill', skillId: skill.id };
@@ -567,20 +623,16 @@ export class BattleSystem {
   }
 
   getEffectiveStat(entity: BattleEntity, stat: 'attack' | 'defense' | 'speed'): number {
+    const upType = BattleSystem.STAT_BUFF_TYPES[stat].up;
+    const downType = BattleSystem.STAT_BUFF_TYPES[stat].down;
+
     let value = entity[stat];
-    const buffMap: Record<string, number> = {};
-
     for (const buff of entity.buffs) {
-      const key = buff.type;
-      buffMap[key] = (buffMap[key] ?? 0) + buff.value;
-    }
-
-    if (stat === 'attack') {
-      value += (buffMap['atk_up'] ?? 0) - (buffMap['atk_down'] ?? 0);
-    } else if (stat === 'defense') {
-      value += (buffMap['def_up'] ?? 0) - (buffMap['def_down'] ?? 0);
-    } else if (stat === 'speed') {
-      value += (buffMap['spd_up'] ?? 0) - (buffMap['spd_down'] ?? 0);
+      if (buff.type === upType) {
+        value += buff.value;
+      } else if (buff.type === downType) {
+        value -= buff.value;
+      }
     }
 
     return Math.max(1, Math.floor(value));
@@ -602,7 +654,7 @@ export class BattleSystem {
     return Array.from(this.entities.values());
   }
 
-  getTurnState(): string {
+  getTurnState(): BattleTurnState {
     return this.turnState;
   }
 
@@ -622,7 +674,7 @@ export class BattleSystem {
     return this.comboData.get(comboId);
   }
 
-  getRecentActions(): { entityId: string; element: FiveElement; actionType: string }[] {
+  getRecentActions(): RecentAction[] {
     return [...this.recentActions];
   }
 

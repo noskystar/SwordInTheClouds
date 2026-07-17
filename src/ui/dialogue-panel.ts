@@ -39,10 +39,13 @@ export class DialoguePanel {
   private nameText!: Phaser.GameObjects.Text;
   private bodyText!: Phaser.GameObjects.Text;
   private optionTexts: Phaser.GameObjects.Text[] = [];
-  private cursor!: Phaser.GameObjects.Text;
+  private cursor?: Phaser.GameObjects.Text;
   private continueHint!: Phaser.GameObjects.Text;
   private portrait!: Phaser.GameObjects.Image;
   private currentSpeaker = '';
+  // Hidden reusable text object for measuring wrapped text height (avoids
+  // creating/destroying a Text object per font-size probe)
+  private measureText!: Phaser.GameObjects.Text;
 
   private fullText = '';
   private displayedChars = 0;
@@ -112,7 +115,8 @@ export class DialoguePanel {
     this.container.setVisible(true);
     this.container.setAlpha(1);
 
-    // Start typewriter effect
+    // Start typewriter effect (defensively clear any previous timer first)
+    this.typingTimer?.destroy();
     this.isTyping = true;
     this.typingTimer = this.scene.time.addEvent({
       delay: 30,
@@ -164,7 +168,7 @@ export class DialoguePanel {
     let bestTextH = 0;
 
     for (let trySize = bodyFontSize; trySize >= 7; trySize--) {
-      const temp = this.scene.add.text(0, 0, text, uiTextStyle({
+      this.measureText.setStyle(uiTextStyle({
         fontSize: trySize + 'px',
         color: '#eeeeee',
         fixedWidth: textBlockW,
@@ -172,8 +176,8 @@ export class DialoguePanel {
         lineSpacing: Math.max(2, Math.round(trySize * 0.3)),
         padding: { x: 0, y: 0 },
       }));
-      const h = temp.height * zoom;
-      temp.destroy();
+      this.measureText.setText(text);
+      const h = this.measureText.height * zoom;
 
       if (h <= maxTextH || trySize === 7) {
         bestFont = trySize;
@@ -245,10 +249,12 @@ export class DialoguePanel {
 
   destroy(): void {
     this.typingTimer?.destroy();
-    this.upKey.destroy();
-    this.downKey.destroy();
-    this.confirmKey.destroy();
-    this.eKey.destroy();
+    // NOTE: the keyboard Keys are shared with the owning scene via addKey()
+    // (addKey returns the same Key instance per key code). Destroying them
+    // here would strip the scene's own key listeners and leave a dead Key
+    // object inside the scene's KeyboardPlugin, so we must NOT destroy them.
+    // The scene's KeyboardPlugin cleans up all keys on scene shutdown.
+    this.measureText.destroy();
     this.container.destroy();
   }
 
@@ -332,6 +338,15 @@ export class DialoguePanel {
     this.portrait.setName('dialogue-portrait');
 
     this.container.add([this.bg, this.portrait, this.nameText, this.bodyText, this.continueHint]);
+
+    // Hidden text object reused by computeAndApplyLayout() to measure wrapped
+    // text height without allocating a new Text per probe
+    this.measureText = this.scene.add.text(0, 0, '', uiTextStyle({
+      fontSize: bodyFontSize + 'px',
+      color: '#eeeeee',
+      padding: { x: 0, y: 0 },
+    }));
+    this.measureText.setVisible(false);
 
     // Each element must have scrollFactor=0 to stay fixed on screen under zoom
     this.bg.setScrollFactor(0);
@@ -450,26 +465,33 @@ export class DialoguePanel {
     }
   }
 
+  /** Option font size and per-option slot height, derived from current layout. */
+  private computeOptionMetrics(): { fontSize: number; slotHeight: number } {
+    const height = this.scene.cameras.main.height;
+    const fontSize = Math.max(9, Math.round(height * OPTION_FONT_RATIO));
+    const optionLineHeight = Math.max(12, Math.round(height * OPTION_LINE_RATIO));
+
+    const startY = this.layout.optionStartScreenY;
+    const bottomPad = Math.max(4, Math.round(this.layout.panelScreenH * 0.05));
+    const availableHeight = this.layout.panelScreenY + this.layout.panelScreenH - startY - bottomPad;
+    const minOptionHeight = Math.round(fontSize * 1.5);
+    const slotHeight = Math.min(
+      Math.max(optionLineHeight, minOptionHeight),
+      Math.floor(availableHeight / Math.max(this.options.length, 1)),
+    );
+    return { fontSize, slotHeight };
+  }
+
   private showOptions(): void {
     const width = this.scene.cameras.main.width;
-    const height = this.scene.cameras.main.height;
     const camera = this.scene.cameras.main;
     const zoom = camera.zoom;
     const toWorldX = (screenX: number) => Math.round(camera.centerX + (screenX - camera.centerX) / zoom);
     const toWorldY = (screenY: number) => Math.round(camera.centerY + (screenY - camera.centerY) / zoom);
     const sz = (v: number) => v / zoom;
 
-    const optionFontSize = Math.max(9, Math.round(height * OPTION_FONT_RATIO));
-    const optionLineHeight = Math.max(12, Math.round(height * OPTION_LINE_RATIO));
-
+    const { fontSize: optionFontSize, slotHeight: optionHeight } = this.computeOptionMetrics();
     const startY = this.layout.optionStartScreenY;
-    const bottomPad = Math.max(4, Math.round(this.layout.panelScreenH * 0.05));
-    const availableHeight = this.layout.panelScreenY + this.layout.panelScreenH - startY - bottomPad;
-    const minOptionHeight = Math.round(optionFontSize * 1.5);
-    const optionHeight = Math.min(
-      Math.max(optionLineHeight, minOptionHeight),
-      Math.floor(availableHeight / Math.max(this.options.length, 1)),
-    );
 
     const hasPortrait = this.hasPortrait();
     const portraitOffset = hasPortrait ? PORTRAIT_SIZE + this.layout.innerPad : 0;
@@ -542,7 +564,7 @@ export class DialoguePanel {
     }
     this.optionTexts = [];
     this.cursor?.destroy();
-    this.cursor = undefined as unknown as Phaser.GameObjects.Text;
+    this.cursor = undefined;
     this.continueHint.setVisible(false);
   }
 

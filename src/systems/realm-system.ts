@@ -54,12 +54,19 @@ export class RealmSystem {
   private cultivationExp = 0;
 
   constructor(initialRealm: RealmName = 'lienqi', initialStage = 1) {
+    const data = REALM_DATA[initialRealm];
+    // Clamp the stage into the valid range so displayName never breaks.
+    const stage = Math.min(Math.max(Math.trunc(initialStage), 1), data.stages);
     this.currentRealm = {
       realm: initialRealm,
-      stage: initialStage,
-      name: REALM_DATA[initialRealm].name,
-      displayName: `${REALM_DATA[initialRealm].displayName}·${STAGE_NAMES[initialStage - 1]}`,
+      stage,
+      name: data.name,
+      displayName: RealmSystem.buildDisplayName(initialRealm, stage),
     };
+  }
+
+  private static buildDisplayName(realm: RealmName, stage: number): string {
+    return `${REALM_DATA[realm].displayName}·${STAGE_NAMES[stage - 1]}`;
   }
 
   on(event: string, callback: (data: unknown) => void): void {
@@ -88,10 +95,14 @@ export class RealmSystem {
 
   getProgress(): number {
     const required = this.getExpRequired();
+    if (required <= 0) return 1;
     return Math.min(1, this.cultivationExp / required);
   }
 
   gainCultivationExp(amount: number): void {
+    // Ignore non-positive or non-finite gains; exp must never go backwards.
+    if (!Number.isFinite(amount) || amount <= 0) return;
+
     this.cultivationExp += amount;
     this.emit('cultivation_exp_gained', { amount, current: this.cultivationExp, required: this.getExpRequired() });
 
@@ -105,17 +116,19 @@ export class RealmSystem {
   }
 
   attemptBreakthrough(): RealmBreakthroughResult {
-    if (this.isMaxRealm()) {
+    // A breakthrough must never succeed without meeting its conditions;
+    // otherwise expRequired would be subtracted and exp could go negative.
+    if (!this.canBreakthrough()) {
       return {
         success: false,
-        reason: 'max_realm',
-        previousRealm: this.currentRealm,
+        reason: this.isMaxRealm() ? 'max_realm' : 'insufficient_exp',
+        previousRealm: this.getCurrentRealm(),
         previousStage: this.currentRealm.stage,
-        expRequired: 0,
+        expRequired: this.isMaxRealm() ? 0 : this.getExpRequired(),
       };
     }
 
-    const oldRealm = { ...this.currentRealm };
+    const oldRealm = this.getCurrentRealm();
     const data = REALM_DATA[this.currentRealm.realm];
 
     this.cultivationExp -= data.expRequired;
@@ -133,7 +146,10 @@ export class RealmSystem {
       }
     }
 
-    this.currentRealm.displayName = `${REALM_DATA[this.currentRealm.realm].displayName}·${STAGE_NAMES[this.currentRealm.stage - 1]}`;
+    this.currentRealm.displayName = RealmSystem.buildDisplayName(
+      this.currentRealm.realm,
+      this.currentRealm.stage
+    );
 
     const result: RealmBreakthroughResult = {
       success: true,
@@ -148,33 +164,28 @@ export class RealmSystem {
 
   getStatBonuses(): { maxHp: number; maxMp: number; attack: number; defense: number; speed: number } {
     const totalBonuses = { maxHp: 0, maxMp: 0, attack: 0, defense: 0, speed: 0 };
+    const currentIndex = REALM_ORDER.indexOf(this.currentRealm.realm);
 
-    for (const realmName of REALM_ORDER) {
-      const data = REALM_DATA[realmName];
-      const realmIndex = REALM_ORDER.indexOf(realmName);
-      const currentIndex = REALM_ORDER.indexOf(this.currentRealm.realm);
-
-      if (realmIndex < currentIndex) {
-        // Fully completed realm
-        totalBonuses.maxHp += data.statBonus.maxHp * data.stages;
-        totalBonuses.maxMp += data.statBonus.maxMp * data.stages;
-        totalBonuses.attack += data.statBonus.attack * data.stages;
-        totalBonuses.defense += data.statBonus.defense * data.stages;
-        totalBonuses.speed += data.statBonus.speed * data.stages;
-      } else if (realmIndex === currentIndex) {
-        // Current realm - only completed stages
-        totalBonuses.maxHp += data.statBonus.maxHp * (this.currentRealm.stage - 1);
-        totalBonuses.maxMp += data.statBonus.maxMp * (this.currentRealm.stage - 1);
-        totalBonuses.attack += data.statBonus.attack * (this.currentRealm.stage - 1);
-        totalBonuses.defense += data.statBonus.defense * (this.currentRealm.stage - 1);
-        totalBonuses.speed += data.statBonus.speed * (this.currentRealm.stage - 1);
-      }
+    for (let i = 0; i <= currentIndex; i++) {
+      const data = REALM_DATA[REALM_ORDER[i]];
+      // Fully completed realms grant all stages; the current realm only
+      // grants the stages already broken through.
+      const completedStages = i < currentIndex ? data.stages : this.currentRealm.stage - 1;
+      totalBonuses.maxHp += data.statBonus.maxHp * completedStages;
+      totalBonuses.maxMp += data.statBonus.maxMp * completedStages;
+      totalBonuses.attack += data.statBonus.attack * completedStages;
+      totalBonuses.defense += data.statBonus.defense * completedStages;
+      totalBonuses.speed += data.statBonus.speed * completedStages;
     }
 
     return totalBonuses;
   }
 
   isMaxRealm(): boolean {
-    return this.currentRealm.realm === 'huashen' && this.currentRealm.stage === 3;
+    const lastRealm = REALM_ORDER[REALM_ORDER.length - 1];
+    return (
+      this.currentRealm.realm === lastRealm &&
+      this.currentRealm.stage === REALM_DATA[lastRealm].stages
+    );
   }
 }

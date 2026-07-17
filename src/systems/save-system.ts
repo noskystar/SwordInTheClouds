@@ -75,8 +75,8 @@ export class SaveSystem {
 
   importFromJSON(json: string): boolean {
     try {
-      const data = JSON.parse(json) as GameSaveData;
-      if (!data.version || !data.player) return false;
+      const data = this.normalizeSaveData(JSON.parse(json));
+      if (!data) return false;
       return this.save(data);
     } catch {
       return false;
@@ -86,11 +86,53 @@ export class SaveSystem {
   private loadFromStorage(): void {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
-      if (raw) {
-        this.cache = JSON.parse(raw) as GameSaveData;
-      }
+      this.cache = raw ? this.normalizeSaveData(JSON.parse(raw)) : null;
     } catch {
       this.cache = null;
     }
+  }
+
+  // 反序列化兼容与版本容错：
+  // - 结构损坏（非对象、缺少 version/player 等核心字段）的存档视为无效；
+  // - 旧版本存档缺失的后续新增字段用默认值补齐，保证可平滑加载。
+  private normalizeSaveData(raw: unknown): GameSaveData | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+    const data = raw as Partial<GameSaveData>;
+    if (typeof data.version !== 'string') return null;
+
+    const player = data.player;
+    if (!player || typeof player !== 'object') return null;
+    if (!player.stats || typeof player.stats !== 'object') return null;
+    if (!player.position || typeof player.position !== 'object') return null;
+
+    return {
+      version: data.version,
+      timestamp: typeof data.timestamp === 'number' ? data.timestamp : Date.now(),
+      player,
+      inventory: {
+        slots: Array.isArray(data.inventory?.slots) ? data.inventory.slots : [],
+        equipped: data.inventory?.equipped ?? {},
+      },
+      quests: {
+        active: Array.isArray(data.quests?.active) ? data.quests.active : [],
+        completed: Array.isArray(data.quests?.completed) ? data.quests.completed : [],
+      },
+      world: {
+        unlockedAreas: Array.isArray(data.world?.unlockedAreas) ? data.world.unlockedAreas : [],
+        currentTime: typeof data.world?.currentTime === 'number' ? data.world.currentTime : 360,
+        currentPhase: data.world?.currentPhase ?? 'dawn',
+      },
+      story: {
+        flags: data.story?.flags ?? {},
+        choices: Array.isArray(data.story?.choices) ? data.story.choices : [],
+        charactersHelped: Array.isArray(data.story?.charactersHelped) ? data.story.charactersHelped : [],
+        itemsCollected: Array.isArray(data.story?.itemsCollected) ? data.story.itemsCollected : [],
+        morality: typeof data.story?.morality === 'number' ? data.story.morality : 0,
+        swordHeart: typeof data.story?.swordHeart === 'number' ? data.story.swordHeart : 0,
+        affinity: data.story?.affinity ?? {},
+        affection: data.story?.affection ?? {},
+      },
+    };
   }
 }

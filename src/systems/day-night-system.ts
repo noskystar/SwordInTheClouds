@@ -39,13 +39,18 @@ export class DayNightSystem {
   }
 
   tick(deltaMs: number): void {
+    // 防御 NaN / 非正数 delta，避免时间被污染
+    if (!(deltaMs > 0)) return;
+
     const prevPhase = this.currentPhase;
     const deltaMinutes = (deltaMs / 1000) * TIME_SCALE;
     this.time += deltaMinutes;
 
+    // 支持单次大 delta 跨越多天（如后台挂起后恢复）
     if (this.time >= DAY_LENGTH_MINUTES) {
-      this.time -= DAY_LENGTH_MINUTES;
-      this.dayCount++;
+      const daysElapsed = Math.floor(this.time / DAY_LENGTH_MINUTES);
+      this.time -= daysElapsed * DAY_LENGTH_MINUTES;
+      this.dayCount += daysElapsed;
       this.emit('day_advanced', { dayCount: this.dayCount });
     }
 
@@ -65,6 +70,7 @@ export class DayNightSystem {
   }
 
   setTime(time: number): void {
+    if (!Number.isFinite(time)) return;
     const prevPhase = this.currentPhase;
     this.time = Math.max(0, time % DAY_LENGTH_MINUTES);
     this.currentPhase = this.calculatePhase();

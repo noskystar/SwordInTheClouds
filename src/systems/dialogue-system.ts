@@ -24,6 +24,10 @@ interface GameContext {
 }
 
 export class DialogueSystem {
+  // Upper bound for recorded history entries. A cyclic dialogue tree
+  // (A -> B -> A) would otherwise grow history without limit.
+  private static readonly MAX_HISTORY_ENTRIES = 1000;
+
   private eventEmitter = new EventEmitter();
   private dialogueData!: DialogueData;
   private state!: DialogueState;
@@ -59,9 +63,13 @@ export class DialogueSystem {
 
   loadDialogue(data: DialogueData, startNodeId?: string): void {
     this.dialogueData = data;
+    // Fall back to the dialogue's own start node when the requested
+    // start node does not exist, so start() never soft-locks.
+    const initialNodeId =
+      startNodeId && data.nodes[startNodeId] ? startNodeId : data.startNodeId;
     this.state = {
       dialogueId: data.id,
-      currentNodeId: startNodeId ?? data.startNodeId,
+      currentNodeId: initialNodeId,
       history: [],
     };
   }
@@ -96,11 +104,15 @@ export class DialogueSystem {
 
     // Navigate to next node
     if (option.nextNodeId) {
-      this.state.currentNodeId = option.nextNodeId;
-      const nextNode = this.getCurrentNode();
+      const nextNode = this.dialogueData.nodes[option.nextNodeId];
       if (nextNode) {
+        this.state.currentNodeId = option.nextNodeId;
         this.recordHistory(nextNode);
         this.onNodeChange?.(nextNode, this.state);
+      } else {
+        // The target node is missing from the data: treat the dialogue as
+        // finished instead of soft-locking on an unreachable node id.
+        this.endDialogue();
       }
     } else {
       this.endDialogue();
@@ -108,7 +120,8 @@ export class DialogueSystem {
   }
 
   getCurrentNode(): DialogueNode | null {
-    return this.dialogueData?.nodes[this.state.currentNodeId] ?? null;
+    if (!this.dialogueData || !this.state) return null;
+    return this.dialogueData.nodes[this.state.currentNodeId] ?? null;
   }
 
   getVisibleOptions(node: DialogueNode): DialogueOption[] {
@@ -243,6 +256,11 @@ export class DialogueSystem {
   }
 
   private recordHistory(node: DialogueNode): void {
+    if (this.state.history.length >= DialogueSystem.MAX_HISTORY_ENTRIES) {
+      // Bound memory usage in pathological cyclic dialogues: drop the oldest
+      // entries once the cap is reached.
+      this.state.history.shift();
+    }
     this.state.history.push({
       nodeId: node.id,
       speaker: node.speaker,

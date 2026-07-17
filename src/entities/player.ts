@@ -3,8 +3,8 @@ import { Scene } from 'phaser';
 export type Direction = 'up' | 'down' | 'left' | 'right' | 'up-left' | 'up-right' | 'down-left' | 'down-right';
 
 export class Player extends Phaser.GameObjects.Sprite {
-  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private wasdKeys!: {
+  private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
+  private wasdKeys?: {
     W: Phaser.Input.Keyboard.Key;
     A: Phaser.Input.Keyboard.Key;
     S: Phaser.Input.Keyboard.Key;
@@ -16,6 +16,8 @@ export class Player extends Phaser.GameObjects.Sprite {
   private virtualDirection = { x: 0, y: 0 };
   private bobPhase = 0;
   private lastBobOffset = 0;
+  private hasIdleAnim = false;
+  private hasWalkAnim = false;
 
   constructor(scene: Scene, x: number, y: number) {
     super(scene, x, y, 'player_sprite');
@@ -33,8 +35,13 @@ export class Player extends Phaser.GameObjects.Sprite {
   }
 
   private setupInput(): void {
-    this.cursors = this.scene.input.keyboard!.createCursorKeys();
-    this.wasdKeys = this.scene.input.keyboard!.addKeys({
+    // The keyboard plugin may be absent (e.g. touch-only devices); virtual
+    // joystick input still works in that case.
+    const keyboard = this.scene.input.keyboard;
+    if (!keyboard) return;
+
+    this.cursors = keyboard.createCursorKeys();
+    this.wasdKeys = keyboard.addKeys({
       W: Phaser.Input.Keyboard.KeyCodes.W,
       A: Phaser.Input.Keyboard.KeyCodes.A,
       S: Phaser.Input.Keyboard.KeyCodes.S,
@@ -60,6 +67,7 @@ export class Player extends Phaser.GameObjects.Sprite {
         });
       }
       this.play('player-idle');
+      this.hasIdleAnim = true;
     }
 
     if (this.scene.textures.exists('player_walk_spritesheet')) {
@@ -71,6 +79,7 @@ export class Player extends Phaser.GameObjects.Sprite {
           repeat: -1,
         });
       }
+      this.hasWalkAnim = true;
     }
   }
 
@@ -81,17 +90,20 @@ export class Player extends Phaser.GameObjects.Sprite {
   }
 
   setVirtualDirection(x: number, y: number): void {
-    this.virtualDirection = { x, y };
+    // Mutate in place: virtual joysticks may call this every frame, and
+    // allocating a new object each time creates needless GC pressure.
+    this.virtualDirection.x = x;
+    this.virtualDirection.y = y;
   }
 
   private handleMovement(): void {
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setVelocity(0);
 
-    const up = this.cursors.up?.isDown || this.wasdKeys.W.isDown;
-    const down = this.cursors.down?.isDown || this.wasdKeys.S.isDown;
-    const left = this.cursors.left?.isDown || this.wasdKeys.A.isDown;
-    const right = this.cursors.right?.isDown || this.wasdKeys.D.isDown;
+    const up = !!(this.cursors?.up?.isDown || this.wasdKeys?.W.isDown);
+    const down = !!(this.cursors?.down?.isDown || this.wasdKeys?.S.isDown);
+    const left = !!(this.cursors?.left?.isDown || this.wasdKeys?.A.isDown);
+    const right = !!(this.cursors?.right?.isDown || this.wasdKeys?.D.isDown);
 
     let vx = 0;
     let vy = 0;
@@ -132,12 +144,12 @@ export class Player extends Phaser.GameObjects.Sprite {
       // Flip sprite for right directions (sprite defaults facing left)
       this.setFlipX(vx > 0);
 
-      if (this.anims.currentAnim?.key !== 'player-walk') {
+      if (this.hasWalkAnim && this.anims.currentAnim?.key !== 'player-walk') {
         this.play('player-walk', true);
       }
     } else {
       this.isMoving = false;
-      if (this.anims.currentAnim?.key !== 'player-idle') {
+      if (this.hasIdleAnim && this.anims.currentAnim?.key !== 'player-idle') {
         this.play('player-idle', true);
       }
     }

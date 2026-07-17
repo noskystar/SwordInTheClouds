@@ -91,7 +91,9 @@ export class TouchControls {
     this.joystickBase.on('pointerdown', this.onJoystickDown, this);
     this.scene.input.on('pointermove', this.onPointerMove, this);
     this.scene.input.on('pointerup', this.onPointerUp, this);
-    this.scene.input.on('pointerdown', this.onScreenTap, this);
+    // NOTE: dialogue advancing is handled exclusively by advZone below.
+    // A scene-level pointerdown handler would double-fire onDialogueAdvance
+    // (zone + global handler) and also fire when tapping the action buttons.
 
     // Buttons: bottom-right
     const btnBase = this.toScrollFactorPos(W * 0.82, H * 0.86);
@@ -113,8 +115,6 @@ export class TouchControls {
     this.advZone.setInteractive({ useHandCursor: false });
     this.advZone.on('pointerdown', () => this.onDialogueAdvance(), this);
     this.allElements.push(this.advZone);
-
-    console.log(`[TouchControls] Created jBase=(${jBase.x},${jBase.y}) btnBase=(${btnBase.x},${btnBase.y}) zoom=${this.scene.cameras.main.zoom}`);
   }
 
   private createButton(
@@ -176,14 +176,8 @@ export class TouchControls {
       this.pointerId = null;
       this.joystickKnob.x = this.joystickCenter.x;
       this.joystickKnob.y = this.joystickCenter.y;
-      this.direction = { x: 0, y: 0 };
-    }
-  }
-
-  private onScreenTap(pointer: Phaser.Input.Pointer): void {
-    const W = this.scene.cameras.main.width;
-    if (pointer.x > W * 0.6) {
-      this.onDialogueAdvance();
+      this.direction.x = 0;
+      this.direction.y = 0;
     }
   }
 
@@ -229,15 +223,23 @@ export class TouchControls {
       this.advZone.setPosition(advPos.x, advPos.y);
       this.advZone.setSize(advSize.x, advSize.y);
     }
-
-    console.log(`[TouchControls] Resized to ${W}x${H} zoom=${this.scene.cameras.main.zoom}`);
   }
 
   private updateKnob(px: number, py: number): void {
-    const dx = px - this.joystickCenter.x;
-    const dy = py - this.joystickCenter.y;
+    // Pointer coordinates are screen-space; the joystick lives in zoom-
+    // compensated scrollFactor=0 space, so convert before comparing.
+    const pos = this.toScrollFactorPos(px, py);
+    const dx = pos.x - this.joystickCenter.x;
+    const dy = pos.y - this.joystickCenter.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
     const maxR = this.knobMaxRadius;
+
+    if (maxR <= 0) {
+      this.joystickKnob.setPosition(this.joystickCenter.x, this.joystickCenter.y);
+      this.direction.x = 0;
+      this.direction.y = 0;
+      return;
+    }
 
     const nx = dist > maxR ? (dx / dist) * maxR : dx;
     const ny = dist > maxR ? (dy / dist) * maxR : dy;
@@ -245,10 +247,8 @@ export class TouchControls {
     this.joystickKnob.x = this.joystickCenter.x + nx;
     this.joystickKnob.y = this.joystickCenter.y + ny;
 
-    this.direction = {
-      x: dist > 0 ? nx / maxR : 0,
-      y: dist > 0 ? ny / maxR : 0,
-    };
+    this.direction.x = dist > 0 ? nx / maxR : 0;
+    this.direction.y = dist > 0 ? ny / maxR : 0;
   }
 
   getDirection(): { x: number; y: number } {
@@ -267,16 +267,22 @@ export class TouchControls {
   }
 
   destroy(): void {
+    // Guard against double destroy (manual destroy + scene shutdown path):
+    // this.scene is a plain reference and stays defined, but child elements
+    // may already be destroyed, and repeated listener removal is harmless.
+    if (this.destroyed) return;
+    this.destroyed = true;
     this.scene.scale.off('resize', this.onResize, this);
     this.scene.input.off('pointermove', this.onPointerMove, this);
     this.scene.input.off('pointerup', this.onPointerUp, this);
-    this.scene.input.off('pointerdown', this.onScreenTap, this);
     if (this.joystickBase) {
       this.joystickBase.off('pointerdown', this.onJoystickDown, this);
     }
     for (const el of this.allElements) {
-      el.destroy();
+      if (el.scene) el.destroy();
     }
     this.allElements = [];
   }
+
+  private destroyed = false;
 }

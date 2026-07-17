@@ -100,7 +100,10 @@ export class Character {
   }
 
   removeModifier(source: string): void {
-    this.modifiers = this.modifiers.filter((m) => m.source !== source);
+    const remaining = this.modifiers.filter((m) => m.source !== source);
+    // Skip the event (and the effective-stats recompute) when nothing changed
+    if (remaining.length === this.modifiers.length) return;
+    this.modifiers = remaining;
     this.emit('stats_changed', { stats: this.getEffectiveStats() });
   }
 
@@ -109,10 +112,13 @@ export class Character {
   }
 
   gainExp(amount: number): LevelUpResult | null {
+    if (amount <= 0) return null;
     this.stats.exp += amount;
     let result: LevelUpResult | null = null;
 
-    while (this.stats.exp >= this.stats.expToNextLevel) {
+    // The expToNextLevel > 0 guard prevents an infinite loop if stats are
+    // ever corrupted into a non-positive threshold.
+    while (this.stats.exp >= this.stats.expToNextLevel && this.stats.expToNextLevel > 0) {
       this.stats.exp -= this.stats.expToNextLevel;
       result = this.levelUp();
     }
@@ -155,6 +161,7 @@ export class Character {
   }
 
   healHp(amount: number): number {
+    if (amount <= 0) return 0;
     const actualHeal = Math.min(amount, this.stats.maxHp - this.stats.hp);
     this.stats.hp += actualHeal;
     this.emit('hp_changed', { current: this.stats.hp, max: this.stats.maxHp, delta: actualHeal });
@@ -162,6 +169,7 @@ export class Character {
   }
 
   healMp(amount: number): number {
+    if (amount <= 0) return 0;
     const actualHeal = Math.min(amount, this.stats.maxMp - this.stats.mp);
     this.stats.mp += actualHeal;
     this.emit('mp_changed', { current: this.stats.mp, max: this.stats.maxMp, delta: actualHeal });
@@ -169,13 +177,18 @@ export class Character {
   }
 
   consumeHp(amount: number): void {
+    if (amount <= 0) return;
+    const oldHp = this.stats.hp;
     this.stats.hp = Math.max(0, this.stats.hp - amount);
-    this.emit('hp_changed', { current: this.stats.hp, max: this.stats.maxHp, delta: -amount });
+    // Report the actual delta (overkill clamps at 0), consistent with healHp
+    this.emit('hp_changed', { current: this.stats.hp, max: this.stats.maxHp, delta: this.stats.hp - oldHp });
   }
 
   consumeMp(amount: number): void {
+    if (amount <= 0) return;
+    const oldMp = this.stats.mp;
     this.stats.mp = Math.max(0, this.stats.mp - amount);
-    this.emit('mp_changed', { current: this.stats.mp, max: this.stats.maxMp, delta: -amount });
+    this.emit('mp_changed', { current: this.stats.mp, max: this.stats.maxMp, delta: this.stats.mp - oldMp });
   }
 
   setHp(value: number): void {

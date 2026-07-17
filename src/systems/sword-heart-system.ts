@@ -5,6 +5,21 @@ export const SWORD_HEART_BASE_EXP = 100;
 export const SWORD_HEART_EXP_MULTIPLIER = 1.4;
 export const SWORD_HEART_MAX_LEVEL = 10;
 
+export type SwordHeartAlignment = 'righteous' | 'neutral' | 'demonic';
+
+/**
+ * Alignment drifts one step toward the source alignment per event instead of
+ * flipping instantly, so moral choices have gradual consequences.
+ */
+const ALIGNMENT_DRIFT_MAP: Record<
+  SwordHeartAlignment,
+  Partial<Record<SwordHeartAlignment, SwordHeartAlignment>>
+> = {
+  righteous: { neutral: 'righteous', demonic: 'neutral' },
+  neutral: { righteous: 'righteous', demonic: 'demonic' },
+  demonic: { neutral: 'demonic', righteous: 'neutral' },
+};
+
 export const DEFAULT_MILESTONES: SwordHeartMilestone[] = [
   {
     level: 1,
@@ -53,14 +68,18 @@ export class SwordHeartSystem {
   private eventEmitter = new EventEmitter();
   private level = 1;
   private exp = 0;
-  private alignment: 'righteous' | 'neutral' | 'demonic' = 'neutral';
+  private alignment: SwordHeartAlignment = 'neutral';
   private milestones: SwordHeartMilestone[];
+  /** Milestones sorted by level descending, precomputed for cheap lookups. */
+  private milestonesByLevelDesc: SwordHeartMilestone[];
 
   constructor(milestones: SwordHeartMilestone[] = DEFAULT_MILESTONES) {
     this.milestones = milestones.map((m) => ({
       ...m,
       expRequired: this.calculateExpForLevel(m.level),
     }));
+    // Stable sort keeps the input order among milestones sharing a level.
+    this.milestonesByLevelDesc = [...this.milestones].sort((a, b) => b.level - a.level);
   }
 
   on(event: string, callback: (data: unknown) => void): void {
@@ -93,7 +112,7 @@ export class SwordHeartSystem {
     return this.exp;
   }
 
-  getAlignment(): 'righteous' | 'neutral' | 'demonic' {
+  getAlignment(): SwordHeartAlignment {
     return this.alignment;
   }
 
@@ -101,11 +120,15 @@ export class SwordHeartSystem {
     if (this.level >= SWORD_HEART_MAX_LEVEL) return 1;
     const expForCurrentLevel = this.calculateExpForLevel(this.level);
     const expForNextLevel = this.calculateExpForLevel(this.level + 1);
-    return (this.exp - expForCurrentLevel) / (expForNextLevel - expForCurrentLevel);
+    const span = expForNextLevel - expForCurrentLevel;
+    if (span <= 0) return 1;
+    return Math.min(1, Math.max(0, (this.exp - expForCurrentLevel) / span));
   }
 
-  gainExp(amount: number, sourceAlignment?: 'righteous' | 'neutral' | 'demonic'): void {
+  gainExp(amount: number, sourceAlignment?: SwordHeartAlignment): void {
     if (this.level >= SWORD_HEART_MAX_LEVEL) return;
+    // Ignore negative or non-finite gains; exp must never go backwards.
+    if (!Number.isFinite(amount) || amount < 0) return;
 
     // Alignment drift
     if (sourceAlignment) {
@@ -132,26 +155,18 @@ export class SwordHeartSystem {
     });
   }
 
-  private updateAlignment(newAlignment: 'righteous' | 'neutral' | 'demonic'): void {
+  private updateAlignment(newAlignment: SwordHeartAlignment): void {
     if (this.alignment === newAlignment) return;
 
-    const driftMap: Record<string, Record<string, string>> = {
-      righteous: { neutral: 'righteous', demonic: 'neutral' },
-      neutral: { righteous: 'righteous', demonic: 'demonic' },
-      demonic: { neutral: 'demonic', righteous: 'neutral' },
-    };
-
-    const newState = driftMap[this.alignment]?.[newAlignment];
+    const newState = ALIGNMENT_DRIFT_MAP[this.alignment][newAlignment];
     if (newState && newState !== this.alignment) {
-      this.alignment = newState as 'righteous' | 'neutral' | 'demonic';
+      this.alignment = newState;
       this.emit('alignment_changed', { alignment: this.alignment });
     }
   }
 
   getMilestoneForLevel(level: number): SwordHeartMilestone | undefined {
-    return this.milestones
-      .filter((m) => m.level <= level)
-      .sort((a, b) => b.level - a.level)[0];
+    return this.milestonesByLevelDesc.find((m) => m.level <= level);
   }
 
   getCurrentMilestone(): SwordHeartMilestone | undefined {

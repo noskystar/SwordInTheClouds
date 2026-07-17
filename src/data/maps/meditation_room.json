@@ -57,13 +57,11 @@
         },
         {
           "id": "manual_book",
-          "type": "interactable",
+          "type": "story_trigger",
           "x": 144,
           "y": 80,
           "w": 16,
-          "h": 16,
-          "action": "dialogue",
-          "dialogueId": "meditation_manual"
+          "h": 16
         }
       ]
     }

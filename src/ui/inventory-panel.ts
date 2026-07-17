@@ -1,7 +1,7 @@
 import type { Scene } from 'phaser';
 import type { InventorySystem } from '../systems/inventory-system';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config';
-import { uiTextStyle } from './text-style';
+import { pinToScreen, uiTextStyle } from './text-style';
 
 export const SLOT_SIZE = 18;
 export const SLOT_GAP = 2;
@@ -10,6 +10,8 @@ export const GRID_ROWS = 6;
 export const PANEL_WIDTH = GRID_COLS * (SLOT_SIZE + SLOT_GAP) + SLOT_GAP + 4;
 export const PANEL_HEIGHT = GRID_ROWS * (SLOT_SIZE + SLOT_GAP) + SLOT_GAP + 24;
 
+const INVENTORY_EVENTS = ['item_added', 'item_removed', 'item_moved', 'item_used'] as const;
+
 export class InventoryPanel extends Phaser.GameObjects.Container {
   private inventorySystem: InventorySystem;
   private slotSprites: Phaser.GameObjects.Rectangle[] = [];
@@ -17,6 +19,9 @@ export class InventoryPanel extends Phaser.GameObjects.Container {
   private isOpen = false;
   private bg!: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Image;
   private titleText!: Phaser.GameObjects.Text;
+
+  // Single bound handler so listeners can be removed on destroy()
+  private readonly handleInventoryChanged = (): void => this.refresh();
 
   constructor(scene: Scene, inventorySystem: InventorySystem) {
     const x = (GAME_WIDTH - PANEL_WIDTH) / 2;
@@ -27,12 +32,24 @@ export class InventoryPanel extends Phaser.GameObjects.Container {
     this.setDepth(100);
     this.setVisible(false);
     scene.add.existing(this);
+    this.setScreenPosition(x, y);
 
     // Update when inventory changes
-    inventorySystem.on('item_added', () => this.refresh());
-    inventorySystem.on('item_removed', () => this.refresh());
-    inventorySystem.on('item_moved', () => this.refresh());
-    inventorySystem.on('item_used', () => this.refresh());
+    for (const event of INVENTORY_EVENTS) {
+      inventorySystem.on(event, this.handleInventoryChanged);
+    }
+  }
+
+  /** Repositions the panel using screen-pixel coordinates (zoom compensated). */
+  setScreenPosition(screenX: number, screenY: number): void {
+    pinToScreen(this.scene, this, screenX, screenY);
+  }
+
+  override destroy(fromScene?: boolean): void {
+    for (const event of INVENTORY_EVENTS) {
+      this.inventorySystem.off(event, this.handleInventoryChanged);
+    }
+    super.destroy(fromScene);
   }
 
   private createPanel(): void {
@@ -90,12 +107,12 @@ export class InventoryPanel extends Phaser.GameObjects.Container {
 
   refresh(): void {
     const slots = this.inventorySystem.getSlots();
-    for (let i = 0; i < slots.length; i++) {
+    for (let i = 0; i < this.slotSprites.length; i++) {
       const slot = slots[i];
       const sprite = this.slotSprites[i];
       const text = this.slotTexts[i];
 
-      if (slot.itemId && slot.quantity > 0) {
+      if (slot && slot.itemId && slot.quantity > 0) {
         const itemData = this.inventorySystem.getItemData(slot.itemId);
         sprite.setFillStyle(itemData?.iconColor ?? 0x666666);
         sprite.setStrokeStyle(1, 0x4a90d9);

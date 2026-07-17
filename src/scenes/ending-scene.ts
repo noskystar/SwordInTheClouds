@@ -22,14 +22,19 @@ export class EndingScene extends Scene {
     super({ key: 'EndingScene' });
   }
 
-  create(data: EndingSceneData): void {
-    this.endingId = data.endingId ?? 'neutral';
+  create(data?: EndingSceneData): void {
+    this.endingId = this.sanitizeEndingId(data?.endingId);
     const ending = ENDINGS.find((e) => e.id === this.endingId);
+
+    // Layout uses camera-relative coordinates; the game resolution was
+    // doubled to 640x360 after this scene was first written for 320x180.
+    const centerX = this.cameras.main.width / 2;
+    const centerY = this.cameras.main.height / 2;
 
     this.cameras.main.setBackgroundColor(ENDING_BG_COLORS[this.endingId]);
     this.cameras.main.fadeIn(1000, 0, 0, 0);
 
-    const title = this.add.text(160, 50, `结局：${ending?.name ?? '未知'}`, uiTextStyle({
+    const title = this.add.text(centerX, centerY - 80, `结局：${ending?.name ?? '未知'}`, uiTextStyle({
       fontSize: '10px',
       color: '#ffffff',
       align: 'center',
@@ -37,24 +42,24 @@ export class EndingScene extends Scene {
     title.setOrigin(0.5);
     title.setAlpha(0);
 
-    const desc = this.add.text(160, 90, ending?.description ?? '', uiTextStyle({
+    const desc = this.add.text(centerX, centerY, ending?.description ?? '', uiTextStyle({
       fontSize: '7px',
       color: '#cccccc',
       align: 'center',
-      wordWrap: { width: 280 },
+      wordWrap: { width: this.cameras.main.width - 80 },
     }));
     desc.setOrigin(0.5);
     desc.setAlpha(0);
 
     const isHidden = ending?.condition.hidden ?? false;
-    const typeLabel = this.add.text(160, 130, isHidden ? '【隐藏结局】' : '【普通结局】', uiTextStyle({
+    const typeLabel = this.add.text(centerX, centerY + 80, isHidden ? '【隐藏结局】' : '【普通结局】', uiTextStyle({
       fontSize: '6px',
       color: isHidden ? '#ffcc00' : '#888888',
     }));
     typeLabel.setOrigin(0.5);
     typeLabel.setAlpha(0);
 
-    const prompt = this.add.text(160, 160, '按 SPACE 返回标题画面', uiTextStyle({
+    const prompt = this.add.text(centerX, centerY + 140, '按 SPACE 返回标题画面', uiTextStyle({
       fontSize: '6px',
       color: '#aaaaaa',
     }));
@@ -66,11 +71,23 @@ export class EndingScene extends Scene {
     this.tweens.add({ targets: typeLabel, alpha: 1, duration: 1000, delay: 2500 });
     this.tweens.add({ targets: prompt, alpha: 1, duration: 1000, delay: 3500 });
 
-    this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE).once('down', () => {
+    // .once guards against repeated SPACE presses re-triggering the fade (ISSUE-019).
+    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE).once('down', () => {
       this.cameras.main.fadeOut(500, 0, 0, 0);
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
         this.scene.start('TitleScene');
       });
     });
+  }
+
+  private sanitizeEndingId(endingId?: EndingType): EndingType {
+    if (endingId !== undefined) {
+      // ENDINGS is the source of truth; a valid id must exist there.
+      if (ENDINGS.some((e) => e.id === endingId)) {
+        return endingId;
+      }
+      console.warn(`[EndingScene] Unknown endingId "${String(endingId)}", falling back to "neutral".`);
+    }
+    return 'neutral';
   }
 }

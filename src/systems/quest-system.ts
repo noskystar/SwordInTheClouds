@@ -86,15 +86,17 @@ export class QuestSystem {
   }
 
   private checkStageCompletion(active: ActiveQuest, quest: QuestData): void {
-    const stage = quest.stages[active.currentStageIndex];
-    if (!stage) return;
+    // 级联检查：后续阶段的目标可能已被提前完成，需要连续推进直至遇到未完成的阶段
+    while (active.currentStageIndex < quest.stages.length) {
+      const stage = quest.stages[active.currentStageIndex];
 
-    const allComplete = stage.objectives.every((obj) => {
-      const progress = active.objectiveProgress[obj.id] ?? 0;
-      return progress >= obj.requiredCount;
-    });
+      const allComplete = stage.objectives.every((obj) => {
+        const progress = active.objectiveProgress[obj.id] ?? 0;
+        return progress >= obj.requiredCount;
+      });
 
-    if (allComplete) {
+      if (!allComplete) return;
+
       active.currentStageIndex++;
       this.emit('stage_advanced', {
         questId: active.questId,
@@ -103,6 +105,7 @@ export class QuestSystem {
 
       if (active.currentStageIndex >= quest.stages.length) {
         this.completeQuest(active.questId);
+        return;
       }
     }
   }
@@ -122,7 +125,10 @@ export class QuestSystem {
   }
 
   getActiveQuests(): ActiveQuest[] {
-    return Array.from(this.activeQuests.values()).map((q) => ({ ...q }));
+    return Array.from(this.activeQuests.values()).map((q) => ({
+      ...q,
+      objectiveProgress: { ...q.objectiveProgress },
+    }));
   }
 
   getCompletedQuests(): string[] {
@@ -169,10 +175,21 @@ export class QuestSystem {
     this.activeQuests.clear();
     this.completedQuests.clear();
     for (const q of active) {
-      this.activeQuests.set(q.questId, { ...q });
+      const quest = this.questData.get(q.questId);
+      if (!quest) continue; // 存档中的任务在当前数据中已不存在，跳过
+      // 仅钳制下界：防止负数索引在 checkStageCompletion 中崩溃；
+      // 上界不钳制，越界阶段由读取方按“空描述/无目标”容错处理
+      const currentStageIndex = Math.max(0, q.currentStageIndex);
+      this.activeQuests.set(q.questId, {
+        ...q,
+        currentStageIndex,
+        objectiveProgress: { ...q.objectiveProgress },
+      });
     }
     for (const qid of completed) {
-      this.completedQuests.add(qid);
+      if (this.questData.has(qid)) {
+        this.completedQuests.add(qid);
+      }
     }
   }
 

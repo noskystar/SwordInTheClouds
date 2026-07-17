@@ -68,5 +68,45 @@
     "targetType": "single",
     "element": "metal",
     "isUltimate": true
+  },
+  {
+    "id": "sword_intent_gather",
+    "name": "剑意凝聚",
+    "description": "凝神蓄势，将周身剑意凝聚于一点，为致命一击做准备",
+    "mpCost": 5,
+    "power": 0,
+    "targetType": "self",
+    "element": "metal",
+    "isUltimate": false
+  },
+  {
+    "id": "shadow_strike",
+    "name": "暗影突袭",
+    "description": "身形融入阴影，骤然自敌人背后发起突袭",
+    "mpCost": 8,
+    "power": 22,
+    "targetType": "single",
+    "element": "water",
+    "isUltimate": false
+  },
+  {
+    "id": "bite",
+    "name": "撕咬",
+    "description": "以锋利的獠牙狠狠撕咬敌人",
+    "mpCost": 6,
+    "power": 18,
+    "targetType": "single",
+    "element": "wood",
+    "isUltimate": false
+  },
+  {
+    "id": "corruption",
+    "name": "腐化侵蚀",
+    "description": "释放出浑浊的腐化之气，侵蚀敌人的生机",
+    "mpCost": 10,
+    "power": 24,
+    "targetType": "single",
+    "element": "earth",
+    "isUltimate": false
   }
 ]

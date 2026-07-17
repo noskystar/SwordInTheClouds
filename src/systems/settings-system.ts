@@ -71,12 +71,36 @@ export class SettingsSystem {
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<GameSettings>;
-        return { ...DEFAULT_SETTINGS, ...parsed };
+        return this.sanitize(JSON.parse(raw));
       }
     } catch {
       // ignore parse errors
     }
     return { ...DEFAULT_SETTINGS };
+  }
+
+  // 反序列化容错：仅接受有限数值，音量钳制到 [0,1]，速度钳制到 [0,2]，非法值回退默认
+  private sanitize(parsed: unknown): GameSettings {
+    const result = { ...DEFAULT_SETTINGS };
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return result;
+    }
+    const raw = parsed as Record<string, unknown>;
+    const clamp = (value: number, min: number, max: number): number =>
+      Math.min(max, Math.max(min, value));
+
+    for (const key of ['masterVolume', 'musicVolume', 'sfxVolume'] as const) {
+      const value = raw[key];
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        result[key] = clamp(value, 0, 1);
+      }
+    }
+    for (const key of ['textSpeed', 'battleSpeed'] as const) {
+      const value = raw[key];
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        result[key] = clamp(value, 0, 2);
+      }
+    }
+    return result;
   }
 }

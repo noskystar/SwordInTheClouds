@@ -16,7 +16,7 @@
       "speaker": "旁白",
       "text": "你缓缓睁开眼，发现自己躺在青石板上。一位白发老者正俯视着你，目光深邃如海。",
       "options": [
-        { "id": "wake", "text": "……这是哪里？", "effects": [], "nextNodeId": "yunshen_greeting" }
+        { "id": "wake", "text": "……这是哪里？", "effects": [{ "type": "start_quest", "questId": "main_chapter1" }], "nextNodeId": "yunshen_greeting" }
       ]
     },
     "yunshen_greeting": {
@@ -41,7 +41,7 @@
       "speaker": "云深子",
       "text": "从今日起，你便是我天剑宗弟子。这枚天剑令牌你收好，凭此可入宗门各处。",
       "options": [
-        { "id": "receive", "text": "谢师父。", "effects": [{ "type": "set_flag", "flag": "has_token", "value": true }, { "type": "set_flag", "flag": "triggered_c1_gate_opening", "value": true }], "nextNodeId": "get_token" }
+        { "id": "receive", "text": "谢师父。", "effects": [{ "type": "set_flag", "flag": "has_token", "value": true }, { "type": "set_flag", "flag": "met_elder", "value": true }, { "type": "set_flag", "flag": "triggered_c1_gate_opening", "value": true }], "nextNodeId": "get_token" }
       ]
     },
     "get_token": {
@@ -363,7 +363,7 @@
       "speaker": "旁白",
       "text": "信中夹着一张残缺的地图碎片，指向一个叫做「封印之地」的地方。",
       "options": [
-        { "id": "take", "text": "收起地图", "effects": [{ "type": "add_item", "itemId": "torn_map", "quantity": 1 }, { "type": "set_flag", "flag": "chapter1_complete", "value": true }], "nextNodeId": "chapter1_end" }
+        { "id": "take", "text": "收起地图", "effects": [{ "type": "add_item", "itemId": "torn_map", "quantity": 1 }, { "type": "set_flag", "flag": "chapter1_complete", "value": true }, { "type": "complete_quest", "questId": "main_chapter1" }], "nextNodeId": "chapter1_end" }
       ]
     },
     "chapter1_end": {

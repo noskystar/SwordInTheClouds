@@ -16,6 +16,7 @@ export class NPC extends Phaser.GameObjects.Sprite {
   private config: NPCConfig;
   private isPlayerNearby = false;
   private interactionCallback?: (npc: NPC) => void;
+  private interactPrompt?: Phaser.GameObjects.Text;
 
   constructor(scene: Scene, config: NPCConfig) {
     super(scene, config.x, config.y, config.texture);
@@ -77,16 +78,16 @@ export class NPC extends Phaser.GameObjects.Sprite {
     prompt.setOrigin(0.5);
     prompt.setVisible(false);
     prompt.setName(`interact-prompt-${this.config.id}`);
+    // Keep a direct reference: cheaper than a scene-wide name lookup and
+    // immune to name collisions between NPCs sharing an id.
+    this.interactPrompt = prompt;
   }
 
   setPlayerNearby(nearby: boolean): void {
     if (this.isPlayerNearby === nearby) return;
     this.isPlayerNearby = nearby;
 
-    const prompt = this.scene.children.getByName(`interact-prompt-${this.config.id}`) as Phaser.GameObjects.Text;
-    if (prompt) {
-      prompt.setVisible(nearby);
-    }
+    this.interactPrompt?.setVisible(nearby);
   }
 
   interact(): void {
@@ -112,9 +113,9 @@ export class NPC extends Phaser.GameObjects.Sprite {
   }
 
   destroy(fromScene?: boolean): void {
-    const prompt = this.scene?.children.getByName(`interact-prompt-${this.config.id}`) as Phaser.GameObjects.Text;
-    if (prompt) {
-      prompt.destroy();
+    if (this.interactPrompt) {
+      this.interactPrompt.destroy();
+      this.interactPrompt = undefined;
     }
     super.destroy(fromScene);
   }

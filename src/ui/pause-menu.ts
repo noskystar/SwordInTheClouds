@@ -6,7 +6,7 @@ import { SettingsSystem } from '../systems/settings-system';
 import { SettingsPanel } from './settings-panel';
 import { InventoryPanel } from './inventory-panel';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config';
-import { uiTextStyle } from './text-style';
+import { pinToScreen, uiTextStyle } from './text-style';
 
 const TAB_WIDTH = 50;
 const CONTENT_X = TAB_WIDTH + 4;
@@ -54,6 +54,19 @@ export class PauseMenu extends Phaser.GameObjects.Container {
     this.setDepth(150);
     this.setVisible(false);
     scene.add.existing(this);
+    // Children are laid out in 320x180 screen coordinates; pin the whole
+    // menu to screen space so it stays put under camera scroll/zoom.
+    pinToScreen(scene, this, 0, 0);
+  }
+
+  override destroy(fromScene?: boolean): void {
+    // Sub-panels are scene-level objects (not children of this container),
+    // so they must be destroyed explicitly. During scene shutdown the
+    // display list may have already destroyed them — skip those that no
+    // longer belong to a scene to avoid double-destroy crashes.
+    if (this.settingsPanel?.scene) this.settingsPanel.destroy();
+    if (this.inventoryPanel?.scene) this.inventoryPanel.destroy();
+    super.destroy(fromScene);
   }
 
   private createBackground(): void {
@@ -168,8 +181,8 @@ export class PauseMenu extends Phaser.GameObjects.Container {
   }
 
   private showInventoryTab(): void {
-    // Reposition inventory panel inside our content area
-    this.inventoryPanel.setPosition(CONTENT_X + 8, 8);
+    // Reposition inventory panel inside our content area (screen coordinates)
+    this.inventoryPanel.setScreenPosition(CONTENT_X + 8, 8);
     this.inventoryPanel.setVisible(true);
     this.inventoryPanel.refresh();
     // We don't add it to contentContainer because it's already in the scene.
@@ -245,7 +258,7 @@ export class PauseMenu extends Phaser.GameObjects.Container {
   }
 
   private showSettingsTab(): void {
-    this.settingsPanel.setPosition(CONTENT_X + 8, 8);
+    this.settingsPanel.setScreenPosition(CONTENT_X + 8, 8);
     this.settingsPanel.setVisible(true);
     // Don't track in contentElements — reusable panel managed by clearContent().
   }
@@ -281,11 +294,9 @@ export class PauseMenu extends Phaser.GameObjects.Container {
   handleInput(keyCode: number): void {
     if (!this.isOpen) return;
     if (keyCode === Phaser.Input.Keyboard.KeyCodes.UP) {
-      this.selectedTab = Math.max(0, this.selectedTab - 1);
-      this.selectTab(this.selectedTab);
+      this.selectTab(Math.max(0, this.selectedTab - 1));
     } else if (keyCode === Phaser.Input.Keyboard.KeyCodes.DOWN) {
-      this.selectedTab = Math.min(this.tabs.length - 1, this.selectedTab + 1);
-      this.selectTab(this.selectedTab);
+      this.selectTab(Math.min(this.tabs.length - 1, this.selectedTab + 1));
     } else if (keyCode === Phaser.Input.Keyboard.KeyCodes.ESC) {
       this.close();
     }

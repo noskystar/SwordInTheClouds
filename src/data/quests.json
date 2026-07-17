@@ -9,7 +9,7 @@
         "id": "meet_elder",
         "description": "前往山门拜见长老",
         "objectives": [
-          { "id": "talk_to_elder", "type": "talk", "description": "与长老对话", "targetId": "elder", "requiredCount": 1 }
+          { "id": "talk_to_elder", "type": "talk", "description": "与长老对话", "targetId": "yunshen", "requiredCount": 1 }
         ]
       },
       {
@@ -30,7 +30,7 @@
         "id": "collect_herbs",
         "description": "为丹堂采集草药",
         "objectives": [
-          { "id": "gather_herbs", "type": "collect", "description": "采集灵草", "targetId": "spirit_herb", "requiredCount": 5 }
+          { "id": "gather_herbs", "type": "collect", "description": "采集灵草", "targetId": "herb", "requiredCount": 5 }
         ]
       }
     ],

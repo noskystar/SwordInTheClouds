@@ -61,6 +61,8 @@ const GROUND_COLORS: Record<string, number> = {
   forest: 0x2d5a2d,
 };
 
+/** Debug 可视化颜色（按对象类型） */
+
 export class MapLoader {
   constructor(private scene: Scene) {}
 
@@ -72,10 +74,41 @@ export class MapLoader {
     const mapWidth = cols * tw;
     const mapHeight = rows * th;
 
+    const groundKey = this.ensureGroundTileTexture(mapData, tw, th);
+    const groundSprites = this.createGroundSprites(groundKey, cols, rows, tw, th, mapWidth, mapHeight, mapData);
+
+    const obstacles = this.scene.physics.add.staticGroup();
+    for (const rect of mapData.layers.collision.rects) {
+      const obstacle = obstacles.create(
+        rect.x * tw + (rect.w * tw) / 2,
+        rect.y * th + (rect.h * th) / 2,
+        '__DEFAULT'
+      ) as Phaser.Physics.Arcade.Sprite;
+      obstacle.setDisplaySize(rect.w * tw, rect.h * th);
+      // 静态 Body 不会跟随 setDisplaySize/scale 自动更新，必须手动刷新，
+      // 否则碰撞体保持 '__DEFAULT' 贴图的 32x32，墙体大面积失效
+      obstacle.refreshBody();
+      obstacle.setVisible(false);
+      obstacle.setDepth(1);
+    }
+
+    this.scene.physics.world.setBounds(0, 0, mapWidth, mapHeight);
+
+    return {
+      width: mapWidth,
+      height: mapHeight,
+      spawnPoint: { ...mapData.spawnPoint },
+      obstacles,
+      objects: [...mapData.layers.objects.items],
+      groundSprites,
+    };
+  }
+
+  /** 生成（并缓存）单块地面瓦片贴图 */
+  private ensureGroundTileTexture(mapData: MapData, tw: number, th: number): string {
     const groundColor = GROUND_COLORS[mapData.layers.ground.fill] ?? 0x444444;
 
     const groundKey = `ground_${mapData.layers.ground.fill}`;
-    const groundSprites: Phaser.GameObjects.Image[] = [];
 
     if (!mapData.bg) {
       const canvas = document.createElement('canvas');
@@ -95,53 +128,53 @@ export class MapLoader {
 
       this.scene.textures.addCanvas(groundKey, canvas);
     }
+    return groundKey;
+  }
 
-    // Background image (pixel art replaces solid color tiles)
+  /**
+   * 地面渲染：
+   * - 有像素背景图（mapData.bg）时整图铺底，替代纯色瓦片；
+   * - 否则把整张地图的瓦片一次性绘制进单张 canvas 贴图，
+   *   避免每张地图创建 cols*rows 个（多达上千个）Image 游戏对象。
+   */
+  private createGroundSprites(
+    groundKey: string,
+    cols: number,
+    rows: number,
+    tw: number,
+    th: number,
+    mapWidth: number,
+    mapHeight: number,
+    mapData: MapData
+  ): Phaser.GameObjects.Image[] {
     if (mapData.bg && this.scene.textures.exists(mapData.bg)) {
-      const cam = this.scene.cameras.main;
-      const bgImg = this.scene.add.image(cam.centerX, cam.centerY, mapData.bg);
+      const bgImg = this.scene.add.image(mapWidth / 2, mapHeight / 2, mapData.bg);
       bgImg.setOrigin(0.5);
-      bgImg.setDisplaySize(cam.width, cam.height);
-      bgImg.setScrollFactor(0);
+      bgImg.setDisplaySize(mapWidth, mapHeight);
       bgImg.setDepth(-1);
-      bgImg.setName('map-bg');
-      groundSprites.push(bgImg);
+      bgImg.setName('ground-tile');
+      return [bgImg];
     }
 
-    // Tiled ground sprites (only if no background image)
-    if (!mapData.bg) {
+    const fullKey = `${groundKey}_${mapWidth}x${mapHeight}`;
+    if (!this.scene.textures.exists(fullKey)) {
+      const tileImage = this.scene.textures.get(groundKey).getSourceImage() as HTMLCanvasElement;
+      const canvas = document.createElement('canvas');
+      canvas.width = mapWidth;
+      canvas.height = mapHeight;
+      const ctx = canvas.getContext('2d')!;
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
-          const img = this.scene.add.image(x * tw + tw / 2, y * th + th / 2, groundKey);
-          img.setDepth(0);
-          img.setName('ground-tile');
-          groundSprites.push(img);
+          ctx.drawImage(tileImage, x * tw, y * th);
         }
       }
+      this.scene.textures.addCanvas(fullKey, canvas);
     }
 
-    const obstacles = this.scene.physics.add.staticGroup();
-    for (const rect of mapData.layers.collision.rects) {
-      const obstacle = obstacles.create(
-        rect.x * tw + (rect.w * tw) / 2,
-        rect.y * th + (rect.h * th) / 2,
-        '__DEFAULT'
-      ) as Phaser.Physics.Arcade.Sprite;
-      obstacle.setDisplaySize(rect.w * tw, rect.h * th);
-      obstacle.setVisible(false);
-      obstacle.setDepth(1);
-    }
-
-    this.scene.physics.world.setBounds(0, 0, mapWidth, mapHeight);
-
-    return {
-      width: mapWidth,
-      height: mapHeight,
-      spawnPoint: { ...mapData.spawnPoint },
-      obstacles,
-      objects: [...mapData.layers.objects.items],
-      groundSprites,
-    };
+    const img = this.scene.add.image(mapWidth / 2, mapHeight / 2, fullKey);
+    img.setDepth(0);
+    img.setName('ground-tile');
+    return [img];
   }
 
   createVisualObjects(objects: MapObject[]): Phaser.GameObjects.GameObject[] {

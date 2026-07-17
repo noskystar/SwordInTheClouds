@@ -5,6 +5,8 @@ import { DialogueSystem } from '../systems/dialogue-system';
 import { DialoguePanel } from '../ui/dialogue-panel';
 import chapter1Dialogue from '../data/dialogues/chapter1.json';
 import type { DialogueData } from '../types/dialogue';
+import type { QuestData } from '../types/quest';
+import type { ItemData } from '../types/inventory';
 import type { PlayerBattleStats } from '../systems/battle-system';
 import { MapLoader, type MapData, type MapObject } from './map-loader';
 import { DayNightSystem } from '../systems/day-night-system';
@@ -50,9 +52,30 @@ interface StoryTrigger {
 }
 
 export class OverworldScene extends Scene {
+
+  /**
+   * chapter1.json 中 teleport 效果只携带 scene 与坐标、没有目标地图 id，
+   * 这里按已知剧情传送点坐标反查目标地图（数据修正前的前置兼容）。
+   */
+  private static readonly STORY_TELEPORT_TARGETS: Record<string, string> = {
+    '32,160': 'main_hall', // 山门剧情 → 大殿（拜师仪式）
+    '120,120': 'disciples_housing', // 大殿/后山剧情 → 弟子居所
+    '48,240': 'back_mountain', // 弟子居所剧情 → 后山
+  };
+
+  private static readonly DIALOGUE_EFFECT_EVENTS = [
+    'effect:set_flag',
+    'effect:change_affinity',
+    'effect:change_morality',
+    'effect:change_sword_heart',
+    'effect:add_item',
+    'effect:remove_item',
+  ] as const;
+
   private player!: Player;
   private npcs: NPC[] = [];
   private obstacles!: Phaser.Physics.Arcade.StaticGroup;
+  private playerObstacleCollider?: Phaser.Physics.Arcade.Collider;
   private worldWidth = 640;
   private worldHeight = 360;
   private eKey!: Phaser.Input.Keyboard.Key;
@@ -81,6 +104,15 @@ export class OverworldScene extends Scene {
   private storyAffinity = new Map<string, number>();
   private storyMorality = 0;
   private storySwordHeart = 0;
+  private playerSpawnX?: number;
+  private playerSpawnY?: number;
+  private eKeyWasDown = false;
+  private bKeyWasDown = false;
+  private touchInteractWasDown = false;
+  /** 场景切换/战斗淡出的 300ms 内禁止重复触发传送、遇敌与交互 */
+  private isTransitioning = false;
+  private lastNightTint = -1;
+  private lastNightAlpha = -1;
 
   // Teleport zone state machine
   private teleportZones = new Map<string, { status: 'available' | 'locked' | 'conditional'; hint?: string }>();
@@ -159,6 +191,9 @@ export class OverworldScene extends Scene {
   }
 
   create(data: SceneTransitionData = {}): void {
+    // scene.start() 复用同一 Scene 实例（构造器与字段初始化不会重跑），先清理上一轮状态
+    this.resetSceneState();
+
     this.cameras.main.fadeIn(300, 0, 0, 0);
 
     this.saveSystem = new SaveSystem();
@@ -171,12 +206,12 @@ export class OverworldScene extends Scene {
       this.storyMorality = saved.story.morality ?? 0;
       this.storySwordHeart = saved.story.swordHeart ?? 0;
     }
-    // 处理战斗返回
-    if (data?.battleResult) {
-      this.onBattleReturn(data.battleResult);
+
+    this.dayNightSystem = new DayNightSystem(saved?.world?.currentTime ?? 360);
+    this.questSystem = new QuestSystem(questsData as QuestData[]);
+    if (saved?.quests) {
+      this.questSystem.loadState(saved.quests.active ?? [], saved.quests.completed ?? []);
     }
-    this.dayNightSystem = new DayNightSystem(360);
-    this.questSystem = new QuestSystem(questsData as import('../types/quest').QuestData[]);
     this.worldSystem = new WorldSystem([
       {
         id: 'gate', name: '天剑宗山门', description: '宗门入口',
@@ -204,7 +239,15 @@ export class OverworldScene extends Scene {
         fogRegion: { x: 0, y: 0, width: 800, height: 480 }, mapFile: 'back_mountain.json',
       },
     ]);
-    this.worldSystem.unlockArea('gate');
+    if (saved?.world?.unlockedAreas && saved.world.unlockedAreas.length > 0) {
+      this.worldSystem.loadState(saved.world.unlockedAreas);
+    }
+    // 无论存档内容如何，始终保证“始终解锁”的区域处于解锁状态
+    for (const area of this.worldSystem.getAllAreas()) {
+      if (area.unlockCondition.type === 'flag' && area.unlockCondition.value === 'always_unlocked') {
+        this.worldSystem.unlockArea(area.id);
+      }
+    }
 
     // Initialize known maps — must include ALL maps to prevent transition lock
     this.loadedMapIds.add('gate');
@@ -218,6 +261,17 @@ export class OverworldScene extends Scene {
     this.mapLoader = new MapLoader(this);
     const targetMapId = data?.mapId ?? saved?.player?.position?.scene ?? this.currentMapId;
     this.currentMapId = targetMapId;
+
+    // 背包需在 applyBattleResult 之前创建：战斗返回时会即刻发放掉落物
+    this.inventorySystem = new InventorySystem(itemsData as ItemData[]);
+
+    // 战斗返回：先写回剧情旗帜，让 loadMap 内的剧情触发器能感知 boss_done 等状态；
+    // 存档推迟到玩家创建之后，保证写入的地图与位置正确
+    const battleResult = data?.battleResult;
+    if (battleResult) {
+      this.applyBattleResult(battleResult);
+    }
+
     this.loadMap(this.currentMapId, data?.playerX, data?.playerY);
     this.setupDayNightOverlay();
     this.setupFogOverlay();
@@ -230,12 +284,15 @@ export class OverworldScene extends Scene {
     this.directionArrow = new DirectionArrow(this);
     this.tabKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.TAB);
 
+    if (battleResult) {
+      this.autoSave();
+    }
+
     this.eKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     this.bKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.B);
     this.escKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
     this.escKey.on('down', () => this.pauseMenu.toggle());
 
-    this.inventorySystem = new InventorySystem(itemsData as import('../types/inventory').ItemData[]);
     this.settingsSystem = new SettingsSystem();
     this.pauseMenu = new PauseMenu(
       this,
@@ -264,6 +321,38 @@ export class OverworldScene extends Scene {
     this.dayNightSystem.on('phase_changed', () => {
       this.updateDayNightOverlay();
     });
+
+    // 依据恢复后的旗标/任务补齐区域解锁（并刷新迷雾）
+    this.refreshAreaUnlocks();
+  }
+
+  /**
+   * 场景重启（scene.start）时 Phaser 会销毁全部游戏对象、物理体与键盘监听，
+   * 但本实例的字段不会重置；这里显式清理，避免引用已销毁对象或残留上一轮剧情状态。
+   */
+  private resetSceneState(): void {
+    this.npcs = [];
+    this.mapObjects = [];
+    this.playerObstacleCollider = undefined;
+    this.isDialogueOpen = false;
+    this.dialogueSystem = undefined;
+    this.dialoguePanel = undefined;
+    this.isTransitioning = false;
+    this.eKeyWasDown = false;
+    this.bKeyWasDown = false;
+    this.touchInteractWasDown = false;
+    this.playerSpawnX = undefined;
+    this.playerSpawnY = undefined;
+    this.lastNightTint = -1;
+    this.lastNightAlpha = -1;
+    this.storyFlags = new Map();
+    this.storyAffinity = new Map();
+    this.storyMorality = 0;
+    this.storySwordHeart = 0;
+    // TouchControls 在全局 ScaleManager 上注册了 resize 监听，不会随场景 shutdown 移除，
+    // 必须显式销毁，否则每次切图/重进都会叠加一层监听
+    this.touchControls?.destroy();
+    this.touchControls = undefined;
   }
 
   update(_time: number, delta: number): void {
@@ -397,13 +486,15 @@ export class OverworldScene extends Scene {
     treeGfx.generateTexture('tree', 16, 16);
 
     // --- NPC fallback textures (procedural portraits for missing assets) ---
+    // key 必须与 NPC 配置中引用的真实纹理 key 一致：
+    // boot-scene 加载成功时跳过生成，加载失败时以程序色块兜底
     const npcColors: Record<string, number> = {
       npc_disciple: 0x888888,
-      npc_xiaohan: 0x4a90d9,
-      npc_hongxiao: 0xd94a90,
-      npc_moyan: 0x4a4a4a,
+      npc_senior_brother: 0x4a90d9,
+      npc_second_sister: 0xd94a90,
+      npc_third_brother: 0x4a4a4a,
       npc_baizhi: 0x90d94a,
-      npc_xuetuan: 0xffffff,
+      npc_spirit_pet: 0xffffff,
     };
     for (const [key, color] of Object.entries(npcColors)) {
       if (!this.textures.exists(key)) {
@@ -516,7 +607,7 @@ export class OverworldScene extends Scene {
 
   private setupCollisions(): void {
     // Player collides with obstacles
-    this.physics.add.collider(this.player, this.obstacles);
+    this.playerObstacleCollider = this.physics.add.collider(this.player, this.obstacles);
 
     // Proximity detection is handled by checkNPCProximity() in update()
   }
@@ -566,6 +657,13 @@ export class OverworldScene extends Scene {
     this.npcs = [];
     this.teleportHints = [];
 
+    // 旧地图的碰撞体与 collider 一并清理，避免重复叠加
+    this.playerObstacleCollider?.destroy();
+    this.playerObstacleCollider = undefined;
+    if (this.obstacles) {
+      this.obstacles.destroy(true);
+    }
+
     const mapModules: Record<string, MapData> = {
       gate: gateMap as MapData,
       main_hall: mainHallMap as MapData,
@@ -592,8 +690,6 @@ export class OverworldScene extends Scene {
       }
 
       this.mapLoader.createVisualObjects(this.mapObjects);
-      this.createNPCsForMap(this.currentMapId);
-      this.checkStoryTriggers();
 
       // Apply teleport zone status and visual feedback
       this.teleportZones.clear();
@@ -687,17 +783,18 @@ export class OverworldScene extends Scene {
         }
       }
 
+      // 出生点必须在剧情触发/自动存档之前确定，否则存档会写入错误的 (0,0) 位置
       if (playerX === undefined || playerY === undefined) {
         this.playerSpawnX = loaded.spawnPoint.x;
         this.playerSpawnY = loaded.spawnPoint.y;
       }
+
+      this.createNPCsForMap(this.currentMapId);
+      this.checkStoryTriggers();
     } else {
       this.createFallbackMap();
     }
   }
-
-  private playerSpawnX = 0;
-  private playerSpawnY = 0;
 
   private createFallbackMap(): void {
     this.worldWidth = 640;
@@ -709,11 +806,13 @@ export class OverworldScene extends Scene {
   private setupDayNightOverlay(): void {
     const width = this.cameras.main.width;
     const height = this.cameras.main.height;
+    this.lastNightTint = this.dayNightSystem.getTintColor();
+    this.lastNightAlpha = this.dayNightSystem.getTintAlpha();
     this.nightOverlay = this.add.rectangle(
       width / 2, height / 2,
       width, height,
-      this.dayNightSystem.getTintColor(),
-      this.dayNightSystem.getTintAlpha()
+      this.lastNightTint,
+      this.lastNightAlpha
     );
     this.nightOverlay.setName('daynight-overlay');
     this.nightOverlay.setScrollFactor(0);
@@ -723,7 +822,13 @@ export class OverworldScene extends Scene {
 
   private updateDayNightOverlay(): void {
     if (!this.nightOverlay) return;
-    this.nightOverlay.setFillStyle(this.dayNightSystem.getTintColor(), this.dayNightSystem.getTintAlpha());
+    const color = this.dayNightSystem.getTintColor();
+    const alpha = this.dayNightSystem.getTintAlpha();
+    // 相位未变化时跳过，避免每帧重复触发渲染状态更新
+    if (color === this.lastNightTint && alpha === this.lastNightAlpha) return;
+    this.lastNightTint = color;
+    this.lastNightAlpha = alpha;
+    this.nightOverlay.setFillStyle(color, alpha);
   }
 
   private setupFogOverlay(): void {
@@ -746,7 +851,20 @@ export class OverworldScene extends Scene {
     }
   }
 
+  /** 根据当前旗标与已完成任务评估区域解锁条件，有新解锁时刷新迷雾 */
+  private refreshAreaUnlocks(): void {
+    const newlyUnlocked = this.worldSystem.checkUnlockConditions(
+      Object.fromEntries(this.storyFlags),
+      this.questSystem.getCompletedQuests()
+    );
+    if (newlyUnlocked.length > 0) {
+      this.updateFogOverlay();
+    }
+  }
+
   private checkMapObjects(): void {
+    if (this.isTransitioning) return;
+
     const px = this.player.x;
     const py = this.player.y;
 
@@ -797,8 +915,8 @@ export class OverworldScene extends Scene {
         stats: { hp: 100, maxHp: 100, mp: 50, maxMp: 50, attack: 10, defense: 5, speed: 10, critRate: 0.05, critDamage: 1.5, element: 'metal' },
         position: {
           scene: this.currentMapId,
-          x: this.player?.x ?? this.playerSpawnX,
-          y: this.player?.y ?? this.playerSpawnY,
+          x: this.player?.x ?? this.playerSpawnX ?? this.worldWidth / 2,
+          y: this.player?.y ?? this.playerSpawnY ?? this.worldHeight / 2,
         },
       },
       inventory: this.inventorySystem ? { slots: this.inventorySystem.getSlots(), equipped: {} } : { slots: [], equipped: {} },
@@ -827,6 +945,10 @@ export class OverworldScene extends Scene {
       this.showFloatingHint('前路隐于迷雾之中，似有大能设下的禁制');
       return;
     }
+    // 淡出期间禁止重复触发，避免注册多个 FADE_OUT 回调/重复 scene.start
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+
     this.cameras.main.fadeOut(300, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.scene.start(sceneKey, { mapId, playerX: x, playerY: y } as SceneTransitionData);
@@ -840,22 +962,16 @@ export class OverworldScene extends Scene {
     }
   }
 
-  private eKeyWasDown = false;
-  private touchInteractWasDown = false;
 
   private checkInteractions(): void {
     const eKeyIsDown = this.eKey.isDown;
     const justPressed = eKeyIsDown && !this.eKeyWasDown;
     this.eKeyWasDown = eKeyIsDown;
 
+    if (this.isTransitioning) return;
+
     if (justPressed) {
-      for (const npc of this.npcs) {
-        const distance = Phaser.Math.Distance.Between(this.player.x, this.player.y, npc.x, npc.y);
-        if (distance < 32 && this.isPlayerNearby(npc)) {
-          npc.interact();
-          break;
-        }
-      }
+      this.tryInteractWithNearbyNPC();
     }
 
     // Touch button: fire immediately without debounce
@@ -866,18 +982,18 @@ export class OverworldScene extends Scene {
         this.closeDialogue();
         return;
       }
-      for (const npc of this.npcs) {
-        const distance = Phaser.Math.Distance.Between(this.player.x, this.player.y, npc.x, npc.y);
-        if (distance < 32 && this.isPlayerNearby(npc)) {
-          npc.interact();
-          break;
-        }
-      }
+      this.tryInteractWithNearbyNPC();
     }
   }
 
-  private isPlayerNearby(npc: NPC): boolean {
-    return npc.getNearby();
+  private tryInteractWithNearbyNPC(): void {
+    for (const npc of this.npcs) {
+      const distance = Phaser.Math.Distance.Between(this.player.x, this.player.y, npc.x, npc.y);
+      if (distance < 32 && npc.getNearby()) {
+        npc.interact();
+        break;
+      }
+    }
   }
 
   private checkDialogueClose(): void {
@@ -997,12 +1113,9 @@ export class OverworldScene extends Scene {
     this.dialogueSystem.on('complete_quest', this.onCompleteQuest);
     this.dialogueSystem.on('start_battle', this.onStartBattle);
     this.dialogueSystem.on('teleport', this.onTeleport);
-    this.dialogueSystem.on('effect:set_flag', this.applyDialogueEffect);
-    this.dialogueSystem.on('effect:change_affinity', this.applyDialogueEffect);
-    this.dialogueSystem.on('effect:change_morality', this.applyDialogueEffect);
-    this.dialogueSystem.on('effect:change_sword_heart', this.applyDialogueEffect);
-    this.dialogueSystem.on('effect:add_item', this.applyDialogueEffect);
-    this.dialogueSystem.on('effect:remove_item', this.applyDialogueEffect);
+    for (const event of OverworldScene.DIALOGUE_EFFECT_EVENTS) {
+      this.dialogueSystem.on(event, this.applyDialogueEffect);
+    }
 
     this.dialoguePanel = new DialoguePanel(this);
     this.dialoguePanel.setCallbacks(
@@ -1033,12 +1146,9 @@ export class OverworldScene extends Scene {
     this.dialogueSystem?.off('complete_quest', this.onCompleteQuest);
     this.dialogueSystem?.off('start_battle', this.onStartBattle);
     this.dialogueSystem?.off('teleport', this.onTeleport);
-    this.dialogueSystem?.off('effect:set_flag', this.applyDialogueEffect);
-    this.dialogueSystem?.off('effect:change_affinity', this.applyDialogueEffect);
-    this.dialogueSystem?.off('effect:change_morality', this.applyDialogueEffect);
-    this.dialogueSystem?.off('effect:change_sword_heart', this.applyDialogueEffect);
-    this.dialogueSystem?.off('effect:add_item', this.applyDialogueEffect);
-    this.dialogueSystem?.off('effect:remove_item', this.applyDialogueEffect);
+    for (const event of OverworldScene.DIALOGUE_EFFECT_EVENTS) {
+      this.dialogueSystem?.off(event, this.applyDialogueEffect);
+    }
     this.dialoguePanel?.destroy();
     this.dialoguePanel = undefined;
     this.dialogueSystem = undefined;
@@ -1054,6 +1164,7 @@ export class OverworldScene extends Scene {
   private onAdvanceQuest = (e: unknown): void => {
     const evt = e as { questId: string; stage: string };
     this.questSystem.advanceObjective(evt.questId, evt.stage, 1);
+    this.refreshAreaUnlocks();
   };
 
   private onCompleteQuest = (e: unknown): void => {
@@ -1066,6 +1177,7 @@ export class OverworldScene extends Scene {
         }
       }
     }
+    this.refreshAreaUnlocks();
   };
 
   private onStartBattle = (e: unknown): void => {
@@ -1075,6 +1187,12 @@ export class OverworldScene extends Scene {
 
   private onTeleport = (e: unknown): void => {
     const evt = e as { scene: string; x: number; y: number };
+    // 剧情传送效果未携带目标地图 id，按已知剧情传送点坐标反查；
+    // 未命中时保持原行为（在当前地图内传送）
+    const targetMapId = OverworldScene.STORY_TELEPORT_TARGETS[`${evt.x},${evt.y}`];
+    if (targetMapId) {
+      this.currentMapId = targetMapId;
+    }
     this.transitionToScene(evt.scene, evt.x, evt.y);
   };
 
@@ -1083,6 +1201,9 @@ export class OverworldScene extends Scene {
     { id: 'c1_hall_ceremony', sceneId: 'main_hall', requiredFlags: { has_token: true }, blockedFlags: ['triggered_c1_hall_ceremony', 'chapter1_complete'], dialogueNodeId: 'main_hall_entry' },
     { id: 'c1_housing_seniors', sceneId: 'disciples_housing', requiredFlags: { met_hongxiao: true }, blockedFlags: ['triggered_c1_housing_seniors', 'chapter1_complete'], dialogueNodeId: 'housing_entry' },
     { id: 'c1_meditation_first', sceneId: 'meditation_room', requiredFlags: { knows_rules: true }, blockedFlags: ['triggered_c1_meditation_first', 'chapter1_complete'], dialogueNodeId: 'meditation_first' },
+    // 静室心法书：一次性剧情触发，指向 chapter1.json 真实存在的 manual_text 节点；
+    // blockedFlags 保证只触发一次，避免反复冥想无限刷剑心
+    { id: 'c1_meditation_manual', sceneId: 'meditation_room', objectId: 'manual_book', requiredFlags: { knows_rules: true }, blockedFlags: ['triggered_c1_meditation_manual', 'chapter1_complete'], dialogueNodeId: 'manual_text' },
     { id: 'c1_mountain_xuetuan', sceneId: 'back_mountain', requiredFlags: { met_moyan: true }, blockedFlags: ['triggered_c1_mountain_xuetuan', 'chapter1_complete'], dialogueNodeId: 'mountain_entry' },
     { id: 'c1_dantang_residue', sceneId: 'back_mountain', objectId: 'story_dantang_residue', requiredFlags: { met_xuetuan: true }, blockedFlags: ['triggered_c1_dantang_residue', 'chapter1_complete'], dialogueNodeId: 'dantang_residue' },
     { id: 'c1_xiaohan_forbidden', sceneId: 'back_mountain', objectId: 'story_xiaohan_forbidden', requiredFlags: { investigating_hongxiao: true }, blockedFlags: ['triggered_c1_xiaohan_forbidden', 'chapter1_complete'], dialogueNodeId: 'xiaohan_practicing' },
@@ -1228,8 +1349,7 @@ export class OverworldScene extends Scene {
     }
   }
 
-  private onBattleReturn(data: SceneTransitionData['battleResult']): void {
-    if (!data) return;
+  private applyBattleResult(data: NonNullable<SceneTransitionData['battleResult']>): void {
     if (data.battleGroupId === 'ch1_boss_xiaohan_clone') {
       if (data.result === 'victory') {
         this.storyFlags.set('boss_won', true);
@@ -1237,11 +1357,24 @@ export class OverworldScene extends Scene {
         this.storyFlags.set('boss_lost', true);
       }
       this.storyFlags.set('boss_done', true);
-      this.autoSave();
-      // Post-battle dialogue handled by StoryTrigger c1_housing_ending when player returns to housing
-      // But if already in housing, trigger immediately
-      if (this.currentMapId === 'disciples_housing') {
-        this.checkStoryTriggers();
+      // 战后剧情由 loadMap 内的 checkStoryTriggers（c1_housing_ending）在玩家回到弟子居所时触发
+    }
+    this.grantBattleDrops(data);
+  }
+
+  /** 战斗胜利掉落入库：物品数据中不存在的 id 跳过并警告（物品数据由同事补齐中） */
+  private grantBattleDrops(data: NonNullable<SceneTransitionData['battleResult']>): void {
+    if (data.result !== 'victory') return;
+    const drops = data.rewards?.drops ?? [];
+    for (const drop of drops) {
+      if (!(drop.quantity > 0)) continue;
+      if (!this.inventorySystem.getItemData(drop.itemId)) {
+        console.warn(`[OverworldScene] 战斗掉落物品 "${drop.itemId}" 在物品数据中不存在，已跳过`);
+        continue;
+      }
+      const result = this.inventorySystem.addItem(drop.itemId, drop.quantity);
+      if (result.remaining > 0) {
+        console.warn(`[OverworldScene] 背包空间不足，"${drop.itemId}" x${result.remaining} 未能入库`);
       }
     }
   }
@@ -1284,15 +1417,16 @@ export class OverworldScene extends Scene {
         break;
       }
     }
+    this.refreshAreaUnlocks();
     this.autoSave();
   };
-
-  private bKeyWasDown = false;
 
   private checkBattleTrigger(): void {
     const bKeyIsDown = this.bKey.isDown;
     const justPressed = bKeyIsDown && !this.bKeyWasDown;
     this.bKeyWasDown = bKeyIsDown;
+
+    if (this.isTransitioning) return;
 
     if (justPressed) {
       this.startDemoBattle();
@@ -1304,6 +1438,9 @@ export class OverworldScene extends Scene {
   }
 
   private startEncounter(battleGroupId: string): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+
     const playerStats: PlayerBattleStats = {
       id: 'player',
       name: '主角',

@@ -1,5 +1,5 @@
 import { Scene } from 'phaser';
-import { BattleSystem, type PlayerBattleStats } from '../systems/battle-system';
+import { BattleSystem, ATB_GAUGE_MAX, type PlayerBattleStats } from '../systems/battle-system';
 import type { BattleEntity, BattleAction, BattleEvent, BattleResult, Buff, FiveElement, SkillData } from '../types/battle';
 import { SettingsSystem } from '../systems/settings-system';
 import { AudioSystem } from '../systems/audio-system';
@@ -7,6 +7,7 @@ import skillsData from '../data/skills.json';
 import enemiesData from '../data/enemies.json';
 import battleGroupsData from '../data/battle-groups.json';
 import comboSkillsData from '../data/combo-skills.json';
+import itemsData from '../data/items.json';
 import { uiTextStyle } from '../ui/text-style';
 
 interface BattleSceneData {
@@ -26,12 +27,14 @@ interface EntityDisplay {
   mpBarBg: Phaser.GameObjects.Graphics;
   atbBar: Phaser.GameObjects.Graphics;
   atbBarBg: Phaser.GameObjects.Graphics;
+  hpText: Phaser.GameObjects.Text;
   buffIcons: Phaser.GameObjects.Text[];
 }
 
 type MenuState = 'hidden' | 'action' | 'skill' | 'target' | 'executing' | 'ended';
 
 const MENU_OPTIONS = ['攻击', '防御', '剑诀', '逃跑'];
+const MAX_LOG_LINES = 3;
 const ELEMENT_NAMES: Record<FiveElement, string> = {
   metal: '金',
   wood: '木',
@@ -62,8 +65,8 @@ export class BattleScene extends Scene {
   private menuItems: Phaser.GameObjects.Text[] = [];
   private menuState: MenuState = 'hidden';
   private selectedMenuIndex = 0;
-  private battleLog!: Phaser.GameObjects.Text;
-  private logEntries: string[] = [];
+  private logLines: Phaser.GameObjects.Text[] = [];
+  private logEntries: { text: string; color: string }[] = [];
   private swordIntentBar!: Phaser.GameObjects.Rectangle;
   private swordIntentText!: Phaser.GameObjects.Text;
   private targetArrows: Phaser.GameObjects.Triangle[] = [];
@@ -80,7 +83,8 @@ export class BattleScene extends Scene {
   private touchOverlay?: Phaser.GameObjects.Container;
   private controlHint?: Phaser.GameObjects.Text;
   private swordIntentGlow?: Phaser.GameObjects.Graphics;
-  private turnArrows = new Map<string, Phaser.GameObjects.Triangle>();
+  private turnArrow?: Phaser.GameObjects.Triangle;
+  private currentTurnIndicatorId?: string;
   private playerTurnTint?: Phaser.GameObjects.Rectangle;
 
   constructor() {
@@ -88,6 +92,7 @@ export class BattleScene extends Scene {
   }
 
   create(data: BattleSceneData): void {
+    this.resetSceneState();
     this.returnScene = data.returnScene ?? 'OverworldScene';
     this.currentBattleGroupId = data.battleGroupId;
     this.cameras.main.fadeIn(300, 0, 0, 0);
@@ -146,36 +151,71 @@ export class BattleScene extends Scene {
     this.controlHint.setOrigin(0.5);
     this.controlHint.setDepth(20);
     this.controlHint.setScrollFactor(0);
+    const hint = this.controlHint;
     this.time.delayedCall(4000, () => {
+      if (!hint.active) return;
       this.tweens.add({
-        targets: this.controlHint,
+        targets: hint,
         alpha: 0,
         duration: 800,
-        onComplete: () => this.controlHint?.destroy(),
+        onComplete: () => {
+          hint.destroy();
+          if (this.controlHint === hint) this.controlHint = undefined;
+        },
       });
     });
   }
 
+  /**
+   * Phaser 场景实例在多次 start 之间会被复用，create 前必须重置所有按单场
+   * 战斗累积的状态；否则第二场战斗会沿用上一场的 menuState（如 'ended'）或
+   * 引用已销毁的显示对象，导致战斗软锁或对已销毁对象的非法调用。
+   */
+  private resetSceneState(): void {
+    this.entityDisplays.clear();
+    this.menuItems = [];
+    this.targetArrows = [];
+    this.logEntries = [];
+    this.logLines = [];
+    this.skillList = [];
+    this.pendingAction = undefined;
+    this.menuState = 'hidden';
+    this.selectedMenuIndex = 0;
+    this.selectedTargetIndex = 0;
+    this.isProcessing = false;
+    this.touchOverlay = undefined;
+    this.controlHint = undefined;
+    this.swordIntentGlow = undefined;
+    this.playerTurnTint = undefined;
+    this.turnArrow = undefined;
+    this.currentTurnIndicatorId = undefined;
+  }
+
   update(_time: number, delta: number): void {
+    // 战斗组缺失等异常路径下 create 会提前返回，此时系统尚未初始化
+    if (!this.battleSystem) return;
     if (this.menuState === 'ended' || this.isProcessing) return;
 
     if (this.menuState === 'hidden') {
-      const readyId = this.battleSystem.tick(delta);
+      // tick 在回合就绪时同步发出 turn_ready 事件；玩家回合由菜单驱动，
+      // 敌人回合由 turn_ready 事件处理器驱动，此处无需额外分支。
+      this.battleSystem.tick(delta);
       this.updateATBBars();
       this.updateTurnIndicator();
-
-      if (readyId && !this.battleSystem.getPlayer().isAlive) {
-        this.battleSystem.executeAction(readyId, this.battleSystem.getEnemyAction(readyId));
-      }
     }
-
-    this.handleMenuInput();
   }
 
   private setupInput(): void {
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.confirmKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.cancelKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+    // 事件驱动而非逐帧 JustDown 轮询：持续时间短于一帧的按键（快速点按、
+    // 自动化测试、低帧率环境）在轮询下会整次丢失；'down' 事件在 DOM
+    // keydown 时同步派发，不会漏键。
+    this.cursors.up.on('down', () => this.handleMenuInput('up'));
+    this.cursors.down.on('down', () => this.handleMenuInput('down'));
+    this.confirmKey.on('down', () => this.handleMenuInput('confirm'));
+    this.cancelKey.on('down', () => this.handleMenuInput('cancel'));
     this.createTouchControls();
   }
 
@@ -331,6 +371,7 @@ export class BattleScene extends Scene {
       mpBarBg,
       atbBar,
       atbBarBg,
+      hpText,
       buffIcons: [],
     };
 
@@ -401,16 +442,20 @@ export class BattleScene extends Scene {
     logPanel.setDepth(10);
     logPanel.setScrollFactor(0);
 
-    this.battleLog = this.add.text(320, 20, '', uiTextStyle({
-      fontSize: '11px',
-      color: '#cccccc',
-      align: 'left',
-      wordWrap: { width: 576 },
-      lineSpacing: 2,
-    }));
-    this.battleLog.setOrigin(0.5, 0);
-    this.battleLog.setDepth(11);
-    this.battleLog.setScrollFactor(0);
+    // 每条日志一行独立 Text：单个 Text 无法逐行着色，拆行后颜色参数才真正生效
+    // 坐标对齐 640x360 的日志面板 (20,8,600,104)
+    for (let i = 0; i < MAX_LOG_LINES; i++) {
+      const line = this.add.text(32, 16 + i * 30, '', uiTextStyle({
+        fontSize: '11px',
+        color: '#cccccc',
+        align: 'left',
+        wordWrap: { width: 576 },
+      }));
+      line.setOrigin(0, 0);
+      line.setDepth(11);
+      line.setScrollFactor(0);
+      this.logLines.push(line);
+    }
   }
 
   private createSwordIntentDisplay(): void {
@@ -547,12 +592,7 @@ export class BattleScene extends Scene {
     this.battleSystem.on('flee_attempted', (event: BattleEvent) => {
       if (event.type === 'flee_attempted') {
         this.audioSystem.playSFX('flee');
-        if (event.success) {
-          this.addLog('成功逃跑！');
-        } else {
-          this.addLog('逃跑失败！');
-          this.isProcessing = false;
-        }
+        this.addLog(event.success ? '成功逃跑！' : '逃跑失败！');
       }
     });
 
@@ -571,32 +611,31 @@ export class BattleScene extends Scene {
     });
   }
 
-  private handleMenuInput(): void {
+  private handleMenuInput(action: 'up' | 'down' | 'confirm' | 'cancel'): void {
     if (this.menuState === 'hidden' || this.menuState === 'executing' || this.menuState === 'ended') return;
 
-    const justDown = Phaser.Input.Keyboard.JustDown;
-
     if (this.menuState === 'action') {
-      if (justDown(this.cursors.up)) this.menuPrev();
-      if (justDown(this.cursors.down)) this.menuNext();
-      if (justDown(this.confirmKey)) this.menuConfirm();
+      if (action === 'up') this.menuPrev();
+      else if (action === 'down') this.menuNext();
+      else if (action === 'confirm') this.menuConfirm();
       return;
     }
 
     if (this.menuState === 'target') {
       const aliveEnemies = this.battleSystem.getAliveEnemies();
-      if (justDown(this.cursors.up)) this.targetPrev(aliveEnemies);
-      if (justDown(this.cursors.down)) this.targetNext(aliveEnemies);
-      if (justDown(this.confirmKey)) this.targetConfirm(aliveEnemies);
-      if (justDown(this.cancelKey)) this.menuCancel();
+      if (aliveEnemies.length === 0) return;
+      if (action === 'up') this.targetPrev(aliveEnemies);
+      else if (action === 'down') this.targetNext(aliveEnemies);
+      else if (action === 'confirm') this.targetConfirm(aliveEnemies);
+      else if (action === 'cancel') this.menuCancel();
       return;
     }
 
     if (this.menuState === 'skill') {
-      if (justDown(this.cursors.up)) this.skillPrev();
-      if (justDown(this.cursors.down)) this.skillNext();
-      if (justDown(this.confirmKey)) this.skillConfirm();
-      if (justDown(this.cancelKey)) this.menuCancel();
+      if (action === 'up') this.menuPrev();
+      else if (action === 'down') this.menuNext();
+      else if (action === 'confirm') this.skillConfirm();
+      else if (action === 'cancel') this.menuCancel();
       return;
     }
   }
@@ -626,15 +665,25 @@ export class BattleScene extends Scene {
   }
 
   // ---- Shared menu actions ----
+  /** 当前菜单可选项数量；技能菜单不超过可见菜单项数，防止选中不可见项 */
+  private currentMenuCount(): number {
+    if (this.menuState === 'skill') {
+      return Math.min(this.skillList.length, this.menuItems.length);
+    }
+    return MENU_OPTIONS.length;
+  }
+
   private menuPrev(): void {
-    const count = this.menuState === 'skill' ? this.skillList.length : MENU_OPTIONS.length;
+    const count = this.currentMenuCount();
+    if (count === 0) return;
     this.selectedMenuIndex = (this.selectedMenuIndex - 1 + count) % count;
     this.audioSystem.playSFX('ui_click');
     this.updateMenuSelection();
   }
 
   private menuNext(): void {
-    const count = this.menuState === 'skill' ? this.skillList.length : MENU_OPTIONS.length;
+    const count = this.currentMenuCount();
+    if (count === 0) return;
     this.selectedMenuIndex = (this.selectedMenuIndex + 1) % count;
     this.audioSystem.playSFX('ui_click');
     this.updateMenuSelection();
@@ -664,26 +713,16 @@ export class BattleScene extends Scene {
   }
 
   private targetConfirm(aliveEnemies: BattleEntity[]): void {
-    this.audioSystem.playSFX('ui_confirm');
     const target = aliveEnemies[this.selectedTargetIndex];
+    if (!target) return;
+    this.audioSystem.playSFX('ui_confirm');
     this.executePlayerAction(target.id);
   }
 
-  private skillPrev(): void {
-    this.selectedMenuIndex = (this.selectedMenuIndex - 1 + this.skillList.length) % this.skillList.length;
-    this.audioSystem.playSFX('ui_click');
-    this.updateMenuSelection();
-  }
-
-  private skillNext(): void {
-    this.selectedMenuIndex = (this.selectedMenuIndex + 1) % this.skillList.length;
-    this.audioSystem.playSFX('ui_click');
-    this.updateMenuSelection();
-  }
-
   private skillConfirm(): void {
-    this.audioSystem.playSFX('ui_confirm');
     const skill = this.skillList[this.selectedMenuIndex];
+    if (!skill) return;
+    this.audioSystem.playSFX('ui_confirm');
     this.selectSkill(skill);
   }
 
@@ -733,7 +772,7 @@ export class BattleScene extends Scene {
   }
 
   private updateMenuSelection(): void {
-    const items = this.menuState === 'skill' ? this.skillList.length : MENU_OPTIONS.length;
+    const items = this.currentMenuCount();
     const highlightBar = this.menuContainer.getByName('menu-highlight') as Phaser.GameObjects.Rectangle;
 
     for (let i = 0; i < this.menuItems.length; i++) {
@@ -772,6 +811,8 @@ export class BattleScene extends Scene {
         this.hideMenu();
         this.menuState = 'executing';
         this.battleSystem.executeAction(this.battleSystem.getPlayer().id, { type: 'defend' });
+        // 同步动作已执行完毕；恢复 hidden 让 ATB 继续推进
+        if (this.menuState === 'executing') this.menuState = 'hidden';
         break;
       case 2: // 剑诀
         this.showSkillMenu();
@@ -780,6 +821,9 @@ export class BattleScene extends Scene {
         this.hideMenu();
         this.menuState = 'executing';
         this.battleSystem.executeAction(this.battleSystem.getPlayer().id, { type: 'flee' });
+        // 逃跑成功时 battle_ended 已把 menuState 置为 ended，此处不覆盖；
+        // 失败则恢复 hidden 让战斗继续
+        if (this.menuState === 'executing') this.menuState = 'hidden';
         break;
     }
   }
@@ -837,6 +881,7 @@ export class BattleScene extends Scene {
   }
 
   private showTargetSelection(): void {
+    this.hideTargetSelection();
     this.hideMenu();
     this.menuState = 'target';
     this.selectedTargetIndex = 0;
@@ -866,6 +911,10 @@ export class BattleScene extends Scene {
       arrow.destroy();
     }
     this.targetArrows = [];
+    // 复位目标高亮描边，避免选择结束后残留
+    for (const display of this.entityDisplays.values()) {
+      display.backplate.setStrokeStyle(1, 0x4a4a6a, 0.5);
+    }
   }
 
   private updateTargetSelection(): void {
@@ -874,10 +923,10 @@ export class BattleScene extends Scene {
       this.targetArrows[i].setVisible(i === this.selectedTargetIndex);
     }
     // Highlight selected enemy backplate
-    for (const enemy of aliveEnemies) {
-      const display = this.entityDisplays.get(enemy.id);
+    for (let i = 0; i < aliveEnemies.length; i++) {
+      const display = this.entityDisplays.get(aliveEnemies[i].id);
       if (display) {
-        const isSelected = aliveEnemies.indexOf(enemy) === this.selectedTargetIndex;
+        const isSelected = i === this.selectedTargetIndex;
         display.backplate.setStrokeStyle(isSelected ? 2 : 1, isSelected ? 0xffdd00 : 0x4a4a6a, isSelected ? 0.8 : 0.5);
       }
     }
@@ -889,20 +938,29 @@ export class BattleScene extends Scene {
     this.menuState = 'executing';
     this.isProcessing = true;
 
-    const action: BattleAction =
-      this.pendingAction?.type === 'attack'
-        ? { type: 'attack', targetId }
-        : this.pendingAction?.type === 'skill'
-          ? { type: 'skill', skillId: this.pendingAction.skillId!, targetId }
-          : this.pendingAction?.type === 'ultimate'
-            ? { type: 'ultimate', targetId }
-            : { type: 'attack', targetId };
+    const pending = this.pendingAction;
+    let action: BattleAction;
+    switch (pending?.type) {
+      case 'skill':
+        action = pending.skillId
+          ? { type: 'skill', skillId: pending.skillId, targetId }
+          : { type: 'attack', targetId };
+        break;
+      case 'ultimate':
+        action = { type: 'ultimate', targetId };
+        break;
+      case 'attack':
+      default:
+        action = { type: 'attack', targetId };
+        break;
+    }
 
     this.time.delayedCall(300, () => {
       this.battleSystem.executeAction(this.battleSystem.getPlayer().id, action);
       this.pendingAction = undefined;
       this.isProcessing = false;
-      this.menuState = 'hidden';
+      // 该动作可能已结束战斗（menuState 被 handleBattleEnd 置为 ended），此时保持 ended
+      if (this.menuState === 'executing') this.menuState = 'hidden';
     });
   }
 
@@ -913,7 +971,7 @@ export class BattleScene extends Scene {
       this.addLog(`战斗胜利！获得 ${rewards?.exp ?? 0} 经验`);
       if (rewards && rewards.drops.length > 0) {
         for (const drop of rewards.drops) {
-          this.addLog(`获得 ${drop.itemId} x${drop.quantity}`);
+          this.addLog(`获得 ${this.getItemName(drop.itemId)} x${drop.quantity}`);
         }
       }
     } else if (result === 'defeat') {
@@ -934,7 +992,8 @@ export class BattleScene extends Scene {
             mapId: returnMapId,
             battleResult: {
               battleGroupId: group?.id ?? '',
-              result: result === 'victory' ? 'victory' : 'defeat',
+              // 如实传递结果（含 fled），由返回场景自行解释
+              result,
               rewards,
             },
           });
@@ -943,18 +1002,23 @@ export class BattleScene extends Scene {
     });
   }
 
+  /**
+   * 回合指示箭头只在 pending 实体变化时重建。
+   * 注意：Phaser 3 的 TweenManager 不会随 GameObject.destroy 自动移除其
+   * tween（repeat: -1 的浮动动画会存活到场景关闭），因此销毁前必须显式
+   * killTweensOf，且绝不能像旧实现那样每帧销毁重建。
+   */
   private updateTurnIndicator(): void {
-    // Clear old arrows
-    for (const arrow of this.turnArrows.values()) {
-      arrow.destroy();
-    }
-    this.turnArrows.clear();
+    const readyId = this.battleSystem.getPendingTurnEntityId();
+    if (readyId === this.currentTurnIndicatorId) return;
+    this.currentTurnIndicatorId = readyId;
 
-    const readyId = this.battleSystem.getPendingTurnEntityId?.();
+    this.clearTurnArrow();
+
     if (!readyId) return;
 
     const entity = this.battleSystem.getEntity(readyId);
-    if (!entity) return;
+    if (!entity || !entity.isAlive) return;
 
     const display = this.entityDisplays.get(readyId);
     if (!display) return;
@@ -980,16 +1044,22 @@ export class BattleScene extends Scene {
       ease: 'Sine.easeInOut',
     });
 
-    this.turnArrows.set(readyId, arrow);
+    this.turnArrow = arrow;
+  }
+
+  private clearTurnArrow(): void {
+    if (!this.turnArrow) return;
+    this.tweens.killTweensOf(this.turnArrow);
+    this.turnArrow.destroy();
+    this.turnArrow = undefined;
   }
 
   private updateATBBars(): void {
-    for (const entity of this.battleSystem.getAllEntities()) {
-      const display = this.entityDisplays.get(entity.id);
-      if (display) {
-        const ratio = Math.min(1, entity.atbGauge / 1000);
-        this.updateRoundedBar(display.atbBar, 0, 21, 40 * ratio, 3, 0xffff00);
-      }
+    for (const [entityId, display] of this.entityDisplays) {
+      const entity = this.battleSystem.getEntity(entityId);
+      if (!entity) continue;
+      const ratio = Math.min(1, entity.atbGauge / ATB_GAUGE_MAX);
+      this.updateRoundedBar(display.atbBar, 0, 21, 40 * ratio, 3, 0xffff00);
     }
   }
 
@@ -1001,11 +1071,12 @@ export class BattleScene extends Scene {
     const hpRatio = entity.hp / entity.maxHp;
     const hpColor = hpRatio > 0.5 ? 0x44aa44 : hpRatio > 0.25 ? 0xaaaa44 : 0xaa4444;
     this.updateRoundedBar(display.hpBar, 0, 4, 40 * hpRatio, 6, hpColor);
+    display.hpText.setText(`${entity.hp}/${entity.maxHp}`);
 
     const mpRatio = entity.mp / entity.maxMp;
     this.updateRoundedBar(display.mpBar, 0, 13, 40 * mpRatio, 4, 0x4488cc);
 
-    this.updateRoundedBar(display.atbBar, 0, 21, 40 * Math.min(1, entity.atbGauge / 1000), 3, 0xffff00);
+    this.updateRoundedBar(display.atbBar, 0, 21, 40 * Math.min(1, entity.atbGauge / ATB_GAUGE_MAX), 3, 0xffff00);
   }
 
   private updateSwordIntentDisplay(value: number): void {
@@ -1038,14 +1109,17 @@ export class BattleScene extends Scene {
     }
     display.buffIcons = [];
 
+    // 图标挂在 container 内（相对坐标），随实体一起震动/淡出
     for (let i = 0; i < entity.buffs.length; i++) {
       const buff = entity.buffs[i];
       const icon = this.add.text(
-        display.container.x + 44,
-        display.container.y - 48 + i * 20,
+        // container 相对坐标（640x360 布局比例）
+        44,
+        -48 + i * 20,
         this.getBuffName(buff.type),
         uiTextStyle({ fontSize: '10px', color: '#ffff00' })
       );
+      display.container.add(icon);
       display.buffIcons.push(icon);
     }
   }
@@ -1125,21 +1199,40 @@ export class BattleScene extends Scene {
     });
   }
 
-  private addLog(message: string, _color = '#cccccc'): void {
-    this.logEntries.push(message);
-    if (this.logEntries.length > 3) {
+  private addLog(message: string, color = '#cccccc'): void {
+    // create 在战斗组缺失时提前返回，此时日志行尚未创建
+    if (this.logLines.length === 0) return;
+    this.logEntries.push({ text: message, color });
+    if (this.logEntries.length > MAX_LOG_LINES) {
       this.logEntries.shift();
     }
-    this.battleLog.setText(this.logEntries.join('\n'));
+    this.renderLogLines();
+  }
 
-    // Slide-in effect on new message
-    this.battleLog.setAlpha(0);
-    this.tweens.add({
-      targets: this.battleLog,
-      alpha: 1,
-      duration: 200,
-      ease: 'Power1',
-    });
+  /** 将 logEntries 渲染到各日志行；仅最新一条做淡入，避免 tween 叠加 */
+  private renderLogLines(): void {
+    for (let i = 0; i < this.logLines.length; i++) {
+      const line = this.logLines[i];
+      const entry = this.logEntries[i];
+      this.tweens.killTweensOf(line);
+      line.setAlpha(1);
+      if (!entry) {
+        line.setText('');
+        continue;
+      }
+      line.setText(entry.text).setColor(entry.color);
+    }
+
+    const newest = this.logLines[this.logEntries.length - 1];
+    if (newest) {
+      newest.setAlpha(0);
+      this.tweens.add({
+        targets: newest,
+        alpha: 1,
+        duration: 200,
+        ease: 'Power1',
+      });
+    }
   }
 
   private getBackgroundKey(battleGroupId: string): string {
@@ -1167,6 +1260,7 @@ export class BattleScene extends Scene {
       flame_fox: 'enemy_flame_fox',
       water_serpent: 'enemy_water_serpent',
       metal_blade: 'enemy_metal_blade',
+      xiaohan_sword_clone: 'enemy_shadow_clone',
     };
     return spriteMap[enemyId] ?? null;
   }
@@ -1180,6 +1274,11 @@ export class BattleScene extends Scene {
       fire: '#cc4444',
     };
     return colors[element];
+  }
+
+  private getItemName(itemId: string): string {
+    const item = itemsData.find((i) => i.id === itemId);
+    return item?.name ?? itemId;
   }
 
   private getBuffName(buffType: Buff['type']): string {

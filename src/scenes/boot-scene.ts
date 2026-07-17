@@ -110,39 +110,36 @@ export class BootScene extends Scene {
     }
     canvas.style.imageRendering = 'pixelated';
 
-    this.scale.on('resize', this.onResize, this);
-
-    // Validate player_walk texture dimensions
-    const playerWalkTexture = this.textures.get('player_walk');
-    if (playerWalkTexture) {
-      const source = playerWalkTexture.getSourceImage() as HTMLImageElement;
-      if (source) {
-        const w = source.width;
-        const h = source.height;
-        if (w !== 1024 || h !== 1024) {
-          console.warn(`[BootScene] player_walk.png is ${w}x${h}, expected 1024x1024. Walk animation may be broken.`);
-        }
-      }
-    }
+    this.validateSpritesheets();
 
     this.cameras.main.fadeOut(500, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      this.scale.off('resize', this.onResize, this);
       this.scene.start('TitleScene');
     });
   }
 
-  private onResize(gameSize: Phaser.Structs.Size): void {
-    const width = 100;
-    const height = 10;
-    const _x = gameSize.width / 2 - width / 2;
-    const _y = gameSize.height / 2 - height / 2;
+  /**
+   * Spritesheets are sliced by fixed frameWidth/frameHeight; a wrong source
+   * size silently breaks walk animations, so warn early with a clear message.
+   */
+  private validateSpritesheets(): void {
+    const sheets: { key: string; expectedWidth: number; expectedHeight: number }[] = [
+      { key: 'player_walk', expectedWidth: 1024, expectedHeight: 1024 },
+    ];
 
-    // Recenter the loading bar if it still exists
-    // The progress bar graphics are destroyed on load complete
-    // This method exists to demonstrate proper resize handling pattern
-    void _x;
-    void _y;
+    for (const sheet of sheets) {
+      if (!this.textures.exists(sheet.key)) {
+        console.warn(`[BootScene] Spritesheet "${sheet.key}" missing; related animations will be skipped.`);
+        continue;
+      }
+      const source = this.textures.get(sheet.key).getSourceImage() as HTMLImageElement | undefined;
+      if (source && (source.width !== sheet.expectedWidth || source.height !== sheet.expectedHeight)) {
+        console.warn(
+          `[BootScene] ${sheet.key}.png is ${source.width}x${source.height}, ` +
+            `expected ${sheet.expectedWidth}x${sheet.expectedHeight}. Walk animation may be broken.`
+        );
+      }
+    }
   }
 
   private createLoadingBar(): void {
@@ -157,13 +154,19 @@ export class BootScene extends Scene {
 
     const progressBar = this.add.graphics();
 
-    this.load.on('progress', (value: number) => {
+    this.load.on(Phaser.Loader.Events.PROGRESS, (value: number) => {
       progressBar.clear();
       progressBar.fillStyle(0xffffff, 1);
       progressBar.fillRect(x + 2, y + 2, (width - 4) * value, height - 4);
     });
 
-    this.load.on('complete', () => {
+    // A failed file must not stall boot: log it and keep loading the rest.
+    // Scenes that need the missing texture apply their own visual fallback.
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
+      console.warn(`[BootScene] Failed to load asset "${file.key}" from ${file.url}`);
+    });
+
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => {
       progressBar.destroy();
       progressBox.destroy();
     });

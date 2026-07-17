@@ -1,11 +1,13 @@
 import type { Scene } from 'phaser';
 import type { InventorySystem } from '../systems/inventory-system';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config';
-import { uiTextStyle } from './text-style';
+import { pinToScreen, uiTextStyle } from './text-style';
 
 export const QUICK_SLOT_COUNT = 6;
 export const QUICK_SLOT_SIZE = 16;
 export const QUICK_SLOT_GAP = 2;
+
+const QUICK_BAR_EVENTS = ['item_added', 'item_removed'] as const;
 
 export class QuickBar extends Phaser.GameObjects.Container {
   private inventorySystem: InventorySystem;
@@ -13,6 +15,9 @@ export class QuickBar extends Phaser.GameObjects.Container {
   private slotSprites: Phaser.GameObjects.Rectangle[] = [];
   private slotTexts: Phaser.GameObjects.Text[] = [];
   private keyHintTexts: Phaser.GameObjects.Text[] = [];
+
+  // Single bound handler so listeners can be removed on destroy()
+  private readonly handleInventoryChanged = (): void => this.refresh();
 
   constructor(scene: Scene, inventorySystem: InventorySystem) {
     const totalWidth = QUICK_SLOT_COUNT * (QUICK_SLOT_SIZE + QUICK_SLOT_GAP) - QUICK_SLOT_GAP;
@@ -24,9 +29,18 @@ export class QuickBar extends Phaser.GameObjects.Container {
     this.createBar();
     this.setDepth(50);
     scene.add.existing(this);
+    pinToScreen(scene, this, x, y);
 
-    inventorySystem.on('item_removed', () => this.refresh());
-    inventorySystem.on('item_added', () => this.refresh());
+    for (const event of QUICK_BAR_EVENTS) {
+      inventorySystem.on(event, this.handleInventoryChanged);
+    }
+  }
+
+  override destroy(fromScene?: boolean): void {
+    for (const event of QUICK_BAR_EVENTS) {
+      this.inventorySystem.off(event, this.handleInventoryChanged);
+    }
+    super.destroy(fromScene);
   }
 
   private createBar(): void {
@@ -60,25 +74,23 @@ export class QuickBar extends Phaser.GameObjects.Container {
 
   refresh(): void {
     for (let i = 0; i < QUICK_SLOT_COUNT; i++) {
-      const itemId = this.slotAssignments[i];
+      let itemId = this.slotAssignments[i];
+
+      if (itemId && this.inventorySystem.getItemQuantity(itemId) <= 0) {
+        // Item was consumed, clear slot
+        itemId = null;
+        this.slotAssignments[i] = null;
+      }
+
       const sprite = this.slotSprites[i];
       const text = this.slotTexts[i];
 
       if (itemId) {
         const itemData = this.inventorySystem.getItemData(itemId);
         const quantity = this.inventorySystem.getItemQuantity(itemId);
-
-        if (quantity > 0) {
-          sprite.setFillStyle(itemData?.iconColor ?? 0x666666);
-          sprite.setStrokeStyle(1, 0x4a90d9);
-          text.setText(`${quantity}`);
-        } else {
-          // Item was consumed, clear slot
-          this.slotAssignments[i] = null;
-          sprite.setFillStyle(0x2d2d44);
-          sprite.setStrokeStyle(1, 0x4a4a6a);
-          text.setText('');
-        }
+        sprite.setFillStyle(itemData?.iconColor ?? 0x666666);
+        sprite.setStrokeStyle(1, 0x4a90d9);
+        text.setText(`${quantity}`);
       } else {
         sprite.setFillStyle(0x2d2d44);
         sprite.setStrokeStyle(1, 0x4a4a6a);

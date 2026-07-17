@@ -70,13 +70,16 @@ export class InventorySystem {
   }
 
   getItemQuantity(itemId: string): number {
-    return this.slots
-      .filter((s) => s.itemId === itemId)
-      .reduce((sum, s) => sum + s.quantity, 0);
+    let total = 0;
+    for (const slot of this.slots) {
+      if (slot.itemId === itemId) total += slot.quantity;
+    }
+    return total;
   }
 
   addItem(itemId: string, quantity: number): { success: boolean; added: number; remaining: number } {
-    if (quantity <= 0) return { success: false, added: 0, remaining: quantity };
+    // !(quantity > 0) 可同时拦截 0、负数与 NaN
+    if (!(quantity > 0)) return { success: false, added: 0, remaining: quantity };
     const item = this.itemData.get(itemId);
     if (!item) return { success: false, added: 0, remaining: quantity };
 
@@ -113,7 +116,7 @@ export class InventorySystem {
   }
 
   removeItem(itemId: string, quantity: number): { success: boolean; removed: number } {
-    if (quantity <= 0) return { success: false, removed: 0 };
+    if (!(quantity > 0)) return { success: false, removed: 0 };
 
     const totalAvailable = this.getItemQuantity(itemId);
     if (totalAvailable < quantity) return { success: false, removed: 0 };
@@ -140,6 +143,8 @@ export class InventorySystem {
 
   removeFromSlot(slotIndex: number, quantity = 1): { success: boolean; removed: number } {
     if (slotIndex < 0 || slotIndex >= INVENTORY_SIZE) return { success: false, removed: 0 };
+    // 拦截 0 / 负数 / NaN，防止负数量导致物品凭空增加
+    if (!(quantity > 0)) return { success: false, removed: 0 };
     const slot = this.slots[slotIndex];
     if (!slot.itemId || slot.quantity < quantity) return { success: false, removed: 0 };
 
@@ -237,18 +242,23 @@ export class InventorySystem {
   }
 
   getItemsByCategory(category: string): { slotIndex: number; itemId: string; quantity: number }[] {
-    return this.slots
-      .map((slot, index) => ({ slot, index }))
-      .filter(({ slot }) => {
-        if (!slot.itemId) return false;
-        const item = this.itemData.get(slot.itemId);
-        return item?.category === category;
-      })
-      .map(({ slot, index }) => ({ slotIndex: index, itemId: slot.itemId!, quantity: slot.quantity }));
+    const result: { slotIndex: number; itemId: string; quantity: number }[] = [];
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i];
+      if (!slot.itemId) continue;
+      if (this.itemData.get(slot.itemId)?.category === category) {
+        result.push({ slotIndex: i, itemId: slot.itemId, quantity: slot.quantity });
+      }
+    }
+    return result;
   }
 
   getUsedSlotsCount(): number {
-    return this.slots.filter((s) => s.itemId !== null).length;
+    let count = 0;
+    for (const slot of this.slots) {
+      if (slot.itemId !== null) count++;
+    }
+    return count;
   }
 
   getTotalQuantity(itemId: string): number {

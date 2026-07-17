@@ -10,7 +10,8 @@
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "validate:data": "node qa-scripts/validate-data.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",

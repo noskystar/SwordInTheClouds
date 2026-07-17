@@ -79,17 +79,18 @@ export class CraftingSystem {
       return { success: false, recipeId, outputItemId: '', outputQuantity: 0, message: '配方不存在' };
     }
 
-    for (const ingredient of recipe.ingredients) {
-      if (!inventory.hasItem(ingredient.itemId, ingredient.quantity)) {
-        const item = this.itemData.get(ingredient.itemId);
-        return {
-          success: false,
-          recipeId,
-          outputItemId: recipe.outputItemId,
-          outputQuantity: 0,
-          message: `材料不足: 需要 ${item?.name ?? ingredient.itemId} x${ingredient.quantity}`,
-        };
-      }
+    const insufficient = recipe.ingredients.find(
+      (ing) => !inventory.hasItem(ing.itemId, ing.quantity)
+    );
+    if (insufficient) {
+      const item = this.itemData.get(insufficient.itemId);
+      return {
+        success: false,
+        recipeId,
+        outputItemId: recipe.outputItemId,
+        outputQuantity: 0,
+        message: `材料不足: 需要 ${item?.name ?? insufficient.itemId} x${insufficient.quantity}`,
+      };
     }
 
     // Consume ingredients
@@ -142,7 +143,10 @@ export class CraftingSystem {
     return result;
   }
 
-  getRecipeIngredients(recipeId: string): { itemId: string; name: string; required: number; has: number }[] | undefined {
+  getRecipeIngredients(
+    recipeId: string,
+    inventory?: InventorySystem
+  ): { itemId: string; name: string; required: number; has: number }[] | undefined {
     const recipe = this.recipes.get(recipeId);
     if (!recipe) return undefined;
 
@@ -150,7 +154,7 @@ export class CraftingSystem {
       itemId: ing.itemId,
       name: this.itemData.get(ing.itemId)?.name ?? ing.itemId,
       required: ing.quantity,
-      has: 0,
+      has: inventory ? inventory.getItemQuantity(ing.itemId) : 0,
     }));
   }
 }

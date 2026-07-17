@@ -5,12 +5,14 @@ export class WorldSystem {
   private eventEmitter = new EventEmitter();
   private areaData = new Map<string, AreaData>();
   private unlockedAreas = new Set<string>();
+  private readonly alwaysUnlockedIds = new Set<string>();
 
   constructor(areas: AreaData[] = []) {
     for (const area of areas) {
       this.areaData.set(area.id, area);
       if (area.unlockCondition.type === 'flag' && area.unlockCondition.value === 'always_unlocked') {
         this.unlockedAreas.add(area.id);
+        this.alwaysUnlockedIds.add(area.id);
       }
     }
   }
@@ -54,6 +56,7 @@ export class WorldSystem {
     completedQuests: string[]
   ): string[] {
     const newlyUnlocked: string[] = [];
+    const completedSet = new Set(completedQuests);
 
     for (const [areaId, area] of this.areaData) {
       if (this.unlockedAreas.has(areaId)) continue;
@@ -63,13 +66,11 @@ export class WorldSystem {
 
       switch (condition.type) {
         case 'flag':
+        case 'story_progress':
           shouldUnlock = flags[condition.value] === true;
           break;
         case 'quest':
-          shouldUnlock = completedQuests.includes(condition.value);
-          break;
-        case 'story_progress':
-          shouldUnlock = flags[condition.value] === true;
+          shouldUnlock = completedSet.has(condition.value);
           break;
       }
 
@@ -96,6 +97,10 @@ export class WorldSystem {
 
   loadState(unlockedAreas: string[]): void {
     this.unlockedAreas.clear();
+    // 始终保留数据层面无条件解锁的区域，兼容未包含这些区域的旧存档
+    for (const id of this.alwaysUnlockedIds) {
+      this.unlockedAreas.add(id);
+    }
     for (const id of unlockedAreas) {
       this.unlockedAreas.add(id);
     }

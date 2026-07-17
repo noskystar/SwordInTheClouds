@@ -1,7 +1,7 @@
 import type { Scene } from 'phaser';
 import { SettingsSystem, type GameSettings } from '../systems/settings-system';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config';
-import { uiTextStyle } from './text-style';
+import { pinToScreen, uiTextStyle } from './text-style';
 
 const PANEL_WIDTH = 180;
 const PANEL_HEIGHT = 140;
@@ -13,9 +13,13 @@ export class SettingsPanel extends Phaser.GameObjects.Container {
   private sliderLabels: Phaser.GameObjects.Text[] = [];
   private sliderBars: Phaser.GameObjects.Rectangle[] = [];
   private sliderKnobs: Phaser.GameObjects.Rectangle[] = [];
-  private optionLabels: Phaser.GameObjects.Text[] = [];
+  private optionChoiceTexts: Phaser.GameObjects.Text[][] = [];
   private draggingIndex = -1;
   private onClose?: () => void;
+
+  // Intended horizontal position in screen pixels (camera-zoom independent),
+  // used by slider drag math
+  private screenX = 0;
 
   // Config: label, key, min, max, type
   private readonly sliders: { label: string; key: keyof GameSettings; min: number; max: number }[] = [
@@ -39,9 +43,16 @@ export class SettingsPanel extends Phaser.GameObjects.Container {
     this.setDepth(200);
     this.setVisible(false);
     scene.add.existing(this);
+    this.setScreenPosition(x, y);
 
     this.scene.input.on('pointermove', this.handlePointerMove, this);
     this.scene.input.on('pointerup', this.handlePointerUp, this);
+  }
+
+  /** Repositions the panel using screen-pixel coordinates (zoom compensated). */
+  setScreenPosition(screenX: number, screenY: number): void {
+    this.screenX = screenX;
+    pinToScreen(this.scene, this, screenX, screenY);
   }
 
   private createPanel(): void {
@@ -116,6 +127,7 @@ export class SettingsPanel extends Phaser.GameObjects.Container {
       this.add(label);
 
       const choiceContainer = this.scene.add.container(60, currentY - 2);
+      const choiceTexts: Phaser.GameObjects.Text[] = [];
       for (let j = 0; j < config.choices.length; j++) {
         const choiceText = this.scene.add.text(j * 32, 0, config.choices[j], uiTextStyle({
           fontSize: '8px',
@@ -129,9 +141,10 @@ export class SettingsPanel extends Phaser.GameObjects.Container {
           this.refreshOptions();
         });
         choiceContainer.add(choiceText);
+        choiceTexts.push(choiceText);
       }
       this.add(choiceContainer);
-      this.optionLabels.push(label);
+      this.optionChoiceTexts.push(choiceTexts);
       currentY += 16;
     }
 
@@ -169,27 +182,17 @@ export class SettingsPanel extends Phaser.GameObjects.Container {
 
   private refreshOptions(): void {
     const settings = this.settingsSystem.getSettings();
-    // The option texts are children of containers added at specific indices.
-    // We rebuild the option choices color based on current selection.
-    // Container children: we need to find the option containers and update their text colors.
-    let optionIndex = 0;
-    for (const child of this.list) {
-      if (child instanceof Phaser.GameObjects.Container && child !== this) {
-        const container = child as Phaser.GameObjects.Container;
-        if (optionIndex < this.options.length) {
-          const config = this.options[optionIndex];
-          const currentValue = settings[config.key] as number;
-          for (let j = 0; j < container.list.length; j++) {
-            const text = container.list[j] as Phaser.GameObjects.Text;
-            if (j === currentValue) {
-              text.setColor('#4a90d9');
-              text.setBackgroundColor('#1a3a5a');
-            } else {
-              text.setColor('#888888');
-              text.setBackgroundColor('#00000000');
-            }
-          }
-          optionIndex++;
+    for (let i = 0; i < this.optionChoiceTexts.length; i++) {
+      const config = this.options[i];
+      const currentValue = settings[config.key] as number;
+      const texts = this.optionChoiceTexts[i];
+      for (let j = 0; j < texts.length; j++) {
+        if (j === currentValue) {
+          texts[j].setColor('#4a90d9');
+          texts[j].setBackgroundColor('#1a3a5a');
+        } else {
+          texts[j].setColor('#888888');
+          texts[j].setBackgroundColor('#00000000');
         }
       }
     }
@@ -200,7 +203,9 @@ export class SettingsPanel extends Phaser.GameObjects.Container {
     const config = this.sliders[this.draggingIndex];
     const barX = 60;
     const barW = 70;
-    const localX = pointer.x - this.x;
+    // pointer.x is screen-space; the panel is pinned to screen coordinates
+    // via pinToScreen(), so compare against the stored screen position.
+    const localX = pointer.x - this.screenX;
     let ratio = (localX - barX) / barW;
     ratio = Math.max(0, Math.min(1, ratio));
     const value = config.min + ratio * (config.max - config.min);
@@ -228,6 +233,11 @@ export class SettingsPanel extends Phaser.GameObjects.Container {
   }
 
   destroy(fromScene?: boolean): void {
+    // Idempotence guard: this panel is a scene-level object referenced by a
+    // parent (PauseMenu / TitleScene) AND by the display list, so shutdown
+    // can destroy it twice. GameObject.destroy clears `scene` after the
+    // first pass; without this guard the second pass crashes on scene.input.
+    if (!this.scene) return;
     this.scene.input.off('pointermove', this.handlePointerMove, this);
     this.scene.input.off('pointerup', this.handlePointerUp, this);
     super.destroy(fromScene);

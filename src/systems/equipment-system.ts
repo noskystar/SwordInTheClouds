@@ -3,6 +3,9 @@ import type { EquipmentSlot, ItemData } from '../types/inventory';
 
 export const EQUIPMENT_SLOTS: EquipmentSlot[] = ['weapon', 'armor', 'boots', 'accessory1', 'accessory2'];
 
+export type EquipmentStatKey = 'attack' | 'defense' | 'speed' | 'maxHp' | 'maxMp' | 'critRate' | 'critDamage';
+export type EquipmentStatBonus = Partial<Record<EquipmentStatKey, number>>;
+
 export interface EquipmentChangeEvent {
   slot: EquipmentSlot;
   oldItemId: string | null;
@@ -48,14 +51,6 @@ export class EquipmentSystem {
       return { success: false };
     }
 
-    // If already equipped elsewhere, remove from old slot first
-    for (const [slot, equippedId] of this.equipped) {
-      if (equippedId === itemId) {
-        this.equipped.set(slot, null);
-        break;
-      }
-    }
-
     let targetSlot: EquipmentSlot;
 
     if (preferredSlot && this.isValidSlotForType(preferredSlot, item.equipmentType)) {
@@ -71,6 +66,19 @@ export class EquipmentSystem {
       }
     } else {
       targetSlot = item.equipmentType as EquipmentSlot;
+    }
+
+    // 同一件装备已在目标槽位：视为幂等操作，避免重复触发属性加成事件导致叠加计算
+    if (this.equipped.get(targetSlot) === itemId) {
+      return { success: true, slot: targetSlot, previousItemId: itemId };
+    }
+
+    // If already equipped elsewhere, remove from old slot first
+    for (const [slot, equippedId] of this.equipped) {
+      if (slot !== targetSlot && equippedId === itemId) {
+        this.equipped.set(slot, null);
+        break;
+      }
     }
 
     const previousItemId = this.equipped.get(targetSlot) ?? null;
@@ -123,8 +131,8 @@ export class EquipmentSystem {
     return itemId ? this.itemData.get(itemId) : undefined;
   }
 
-  getTotalStatBonus(): Partial<Record<'attack' | 'defense' | 'speed' | 'maxHp' | 'maxMp' | 'critRate' | 'critDamage', number>> {
-    const total: Partial<Record<'attack' | 'defense' | 'speed' | 'maxHp' | 'maxMp' | 'critRate' | 'critDamage', number>> = {};
+  getTotalStatBonus(): EquipmentStatBonus {
+    const total: EquipmentStatBonus = {};
 
     for (const slot of EQUIPMENT_SLOTS) {
       const itemId = this.equipped.get(slot);
@@ -142,7 +150,8 @@ export class EquipmentSystem {
   }
 
   isSlotEquipped(slot: EquipmentSlot): boolean {
-    return this.equipped.get(slot) !== null;
+    // Map.get 对未知键返回 undefined，undefined !== null 会误判为已装备
+    return (this.equipped.get(slot) ?? null) !== null;
   }
 
   getEquippedSlots(): EquipmentSlot[] {
