@@ -24,6 +24,13 @@ page.on('console', (msg) => {
 page.on('pageerror', (err) => pageErrors.push(String(err)));
 
 const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
+// 拟真按键：游戏内输入多为轮询（isDown），无头浏览器中瞬发 press 可能落不到帧上，
+// 统一按下后保持 120ms 再松开，模拟真人击键时长
+const tap = async (key, holdMs = 120) => {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(holdMs);
+  await page.keyboard.up(key);
+};
 const scene = (key) =>
   page.evaluate((k) => {
     const g = window.__game;
@@ -45,7 +52,7 @@ record('页面加载 & canvas 创建', hasCanvas);
 await shot('01-title');
 
 // ---------- 2. 开始新游戏 ----------
-await page.keyboard.press('Enter');
+await tap('Enter');
 await page.waitForTimeout(3500);
 const overworldActive = await page.evaluate(() => {
   const g = window.__game;
@@ -74,7 +81,7 @@ if (dialogueSeen) {
     })()`);
     if (st === 'closed' || st === null) break;
     // E 在 handleInput 中同时承担跳过打字/选择选项/关闭对话，统一按 E
-    await page.keyboard.press('e');
+    await tap('e');
     await page.waitForTimeout(350);
   }
   const stillOpen = await ow('s.isDialogueOpen === true');
@@ -104,12 +111,12 @@ record('方向键移动玩家', posBefore !== posAfter, `${posBefore} -> ${posAf
 await shot('05-moved');
 
 // ---------- 6. 暂停菜单 ----------
-await page.keyboard.press('Escape');
+await tap('Escape');
 await page.waitForTimeout(900);
 const pauseVisible = await ow('s.pauseMenu ? s.pauseMenu.isOpen === true : null');
 record('ESC 打开暂停菜单', pauseVisible === true, `visible=${pauseVisible}`);
 await shot('06-pause-menu');
-await page.keyboard.press('Escape');
+await tap('Escape');
 await page.waitForTimeout(600);
 
 // 关闭可能自动触发的剧情对话（进入新地图会触发 story trigger）
@@ -117,7 +124,7 @@ async function closeAnyDialogue(maxIter = 60) {
   for (let i = 0; i < maxIter; i++) {
     const open = await ow('s.isDialogueOpen === true');
     if (!open) return true;
-    await page.keyboard.press('e');
+    await tap('e');
     await page.waitForTimeout(300);
   }
   return (await ow('s.isDialogueOpen === true')) === false;
@@ -172,11 +179,11 @@ for (let t = 0; t < 100; t++) {
   if (state.scene === 'battle' && state.menu === 'action') {
     battleRounds++;
     if (battleRounds === 1) await shot('09-battle-player-turn');
-    await page.keyboard.press('Space'); // 攻击（战斗确认键为空格）
+    await tap('Space'); // 攻击（战斗确认键为空格）
     await page.waitForTimeout(400);
     const m2 = await page.evaluate(() => window.__game?.scene.getScene('BattleScene')?.menuState);
     if (m2 === 'target') {
-      await page.keyboard.press('Space'); // 确认目标
+      await tap('Space'); // 确认目标
       if (battleRounds === 1) { await page.waitForTimeout(600); await shot('10-battle-attack'); }
     }
     await page.waitForTimeout(600);
