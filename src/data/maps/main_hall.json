@@ -19,24 +19,24 @@
           "x": 0,
           "y": 0,
           "w": 40,
-          "h": 3
+          "h": 1
         },
         {
           "x": 0,
-          "y": 19,
+          "y": 21,
           "w": 40,
-          "h": 3
+          "h": 1
         },
         {
           "x": 0,
           "y": 0,
-          "w": 3,
+          "w": 1,
           "h": 22
         },
         {
-          "x": 37,
+          "x": 39,
           "y": 0,
-          "w": 3,
+          "w": 1,
           "h": 22
         },
         {
@@ -53,24 +53,24 @@
         {
           "id": "mh_to_gate",
           "type": "teleport",
-          "x": 0,
-          "y": 80,
-          "w": 16,
-          "h": 80,
+          "x": 16,
+          "y": 96,
+          "w": 24,
+          "h": 48,
           "target": "gate",
           "targetX": 280,
-          "targetY": 120
+          "targetY": 176
         },
         {
           "id": "mh_to_housing",
           "type": "teleport",
-          "x": 304,
-          "y": 80,
-          "w": 16,
-          "h": 80,
+          "x": 600,
+          "y": 96,
+          "w": 24,
+          "h": 48,
           "target": "disciples_housing",
-          "targetX": 32,
-          "targetY": 160
+          "targetX": 80,
+          "targetY": 128
         },
         {
           "id": "npc_xiaohan",

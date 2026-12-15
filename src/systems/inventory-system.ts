@@ -265,6 +265,32 @@ export class InventorySystem {
     return this.getItemQuantity(itemId);
   }
 
+  /**
+   * Replace all 48 slots from save data. Unknown item ids and malformed slots
+   * are skipped so a corrupted or outdated save can never crash the scene.
+   */
+  loadState(slots: InventorySlot[]): void {
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      const incoming = Array.isArray(slots) ? slots[i] : undefined;
+      if (
+        incoming &&
+        typeof incoming.itemId === 'string' &&
+        this.itemData.has(incoming.itemId) &&
+        typeof incoming.quantity === 'number' &&
+        Number.isFinite(incoming.quantity) &&
+        incoming.quantity > 0
+      ) {
+        this.slots[i] = {
+          itemId: incoming.itemId,
+          quantity: Math.max(1, Math.floor(incoming.quantity)),
+        };
+      } else {
+        this.slots[i] = { itemId: null, quantity: 0 };
+      }
+    }
+    this.emit('item_added', { itemId: '', quantity: 0 });
+  }
+
   getState(): { slots: InventorySlot[]; equipped: Record<string, string | null> } {
     return {
       slots: this.getSlots(),

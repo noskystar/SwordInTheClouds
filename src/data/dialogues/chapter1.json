@@ -8,7 +8,12 @@
       "speaker": "旁白",
       "text": "雷雨交加之夜，你被一道闪电击中。意识模糊间，仿佛穿越了无尽的虚空……",
       "options": [
-        { "id": "continue", "text": "……", "effects": [], "nextNodeId": "reincarnation" }
+        {
+          "id": "continue",
+          "text": "……",
+          "effects": [],
+          "nextNodeId": "reincarnation"
+        }
       ]
     },
     "reincarnation": {
@@ -16,7 +21,17 @@
       "speaker": "旁白",
       "text": "你缓缓睁开眼，发现自己躺在青石板上。一位白发老者正俯视着你，目光深邃如海。",
       "options": [
-        { "id": "wake", "text": "……这是哪里？", "effects": [{ "type": "start_quest", "questId": "main_chapter1" }], "nextNodeId": "yunshen_greeting" }
+        {
+          "id": "wake",
+          "text": "……这是哪里？",
+          "effects": [
+            {
+              "type": "start_quest",
+              "questId": "main_chapter1"
+            }
+          ],
+          "nextNodeId": "yunshen_greeting"
+        }
       ]
     },
     "yunshen_greeting": {
@@ -24,8 +39,24 @@
       "speaker": "云深子",
       "text": "醒了？你从山门外跌进来，昏迷了三天三夜。既然醒了，便是有缘。可愿拜入我天剑宗门下？",
       "options": [
-        { "id": "accept", "text": "弟子愿意。", "effects": [{ "type": "set_flag", "flag": "accepted_disciple", "value": true }], "nextNodeId": "accept_disciple" },
-        { "id": "hesitate", "text": "……弟子不知道发生了什么。", "effects": [], "nextNodeId": "yunshen_explain" }
+        {
+          "id": "accept",
+          "text": "弟子愿意。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "accepted_disciple",
+              "value": true
+            }
+          ],
+          "nextNodeId": "accept_disciple"
+        },
+        {
+          "id": "hesitate",
+          "text": "……弟子不知道发生了什么。",
+          "effects": [],
+          "nextNodeId": "yunshen_explain"
+        }
       ]
     },
     "yunshen_explain": {
@@ -33,7 +64,18 @@
       "speaker": "云深子",
       "text": "无妨。这里是天剑宗，修仙界正道魁首。你命数奇异，与我有师徒之缘。",
       "options": [
-        { "id": "accept2", "text": "弟子愿意拜师。", "effects": [{ "type": "set_flag", "flag": "accepted_disciple", "value": true }], "nextNodeId": "accept_disciple" }
+        {
+          "id": "accept2",
+          "text": "弟子愿意拜师。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "accepted_disciple",
+              "value": true
+            }
+          ],
+          "nextNodeId": "accept_disciple"
+        }
       ]
     },
     "accept_disciple": {
@@ -41,7 +83,33 @@
       "speaker": "云深子",
       "text": "从今日起，你便是我天剑宗弟子。这枚天剑令牌你收好，凭此可入宗门各处。",
       "options": [
-        { "id": "receive", "text": "谢师父。", "effects": [{ "type": "set_flag", "flag": "has_token", "value": true }, { "type": "set_flag", "flag": "met_elder", "value": true }, { "type": "set_flag", "flag": "triggered_c1_gate_opening", "value": true }], "nextNodeId": "get_token" }
+        {
+          "id": "receive",
+          "text": "谢师父。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "has_token",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "met_elder",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_gate_opening",
+              "value": true
+            },
+            {
+              "type": "add_item",
+              "itemId": "sect_token",
+              "quantity": 1
+            }
+          ],
+          "nextNodeId": "get_token"
+        }
       ]
     },
     "get_token": {
@@ -49,7 +117,19 @@
       "speaker": "旁白",
       "text": "你接过了一枚温润如玉的令牌，上面刻着「天剑」二字。云深子转身向大殿方向走去。",
       "options": [
-        { "id": "to_hall", "text": "前往大殿", "effects": [{ "type": "teleport", "scene": "OverworldScene", "x": 32, "y": 160 }], "nextNodeId": "" }
+        {
+          "id": "to_hall",
+          "text": "前往大殿",
+          "effects": [
+            {
+              "type": "teleport",
+              "scene": "OverworldScene",
+              "x": 32,
+              "y": 160
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     },
     "main_hall_entry": {
@@ -57,7 +137,18 @@
       "speaker": "旁白",
       "text": "天剑殿气势恢宏，殿内已有数名弟子列队等候。云深子端坐于主位之上。",
       "options": [
-        { "id": "approach", "text": "上前", "effects": [{ "type": "set_flag", "flag": "main_hall_entered", "value": true }], "nextNodeId": "ceremony" }
+        {
+          "id": "approach",
+          "text": "上前",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "main_hall_entered",
+              "value": true
+            }
+          ],
+          "nextNodeId": "ceremony"
+        }
       ]
     },
     "ceremony": {
@@ -65,7 +156,12 @@
       "speaker": "云深子",
       "text": "今日起，林疏影正式入我天剑宗，为我关门弟子。各位师兄师姐，好生照拂。",
       "options": [
-        { "id": "greet", "text": "弟子拜见各位师兄师姐。", "effects": [], "nextNodeId": "meet_xiaohan_cold" }
+        {
+          "id": "greet",
+          "text": "弟子拜见各位师兄师姐。",
+          "effects": [],
+          "nextNodeId": "meet_xiaohan_cold"
+        }
       ]
     },
     "meet_xiaohan_cold": {
@@ -73,8 +169,35 @@
       "speaker": "萧寒",
       "text": "……（他看了你一眼，目光冷淡）关门弟子？希望你不要拖后腿。",
       "options": [
-        { "id": "polite", "text": "大师兄好，弟子会努力修炼。", "effects": [{ "type": "change_affinity", "npcId": "xiaohan", "delta": 3 }, { "type": "set_flag", "flag": "met_xiaohan", "value": true }], "nextNodeId": "meet_hongxiao_warm" },
-        { "id": "silent", "text": "……", "effects": [{ "type": "set_flag", "flag": "met_xiaohan", "value": true }], "nextNodeId": "meet_hongxiao_warm" }
+        {
+          "id": "polite",
+          "text": "大师兄好，弟子会努力修炼。",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "xiaohan",
+              "delta": 3
+            },
+            {
+              "type": "set_flag",
+              "flag": "met_xiaohan",
+              "value": true
+            }
+          ],
+          "nextNodeId": "meet_hongxiao_warm"
+        },
+        {
+          "id": "silent",
+          "text": "……",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "met_xiaohan",
+              "value": true
+            }
+          ],
+          "nextNodeId": "meet_hongxiao_warm"
+        }
       ]
     },
     "meet_hongxiao_warm": {
@@ -82,7 +205,23 @@
       "speaker": "红绡",
       "text": "哎呀，好可爱的小师妹！我是你二师姐红绡，以后有什么需要尽管来找师姐~",
       "options": [
-        { "id": "thanks", "text": "谢谢师姐。", "effects": [{ "type": "change_affinity", "npcId": "hongxiao", "delta": 5 }, { "type": "set_flag", "flag": "met_hongxiao", "value": true }], "nextNodeId": "hongxiao_causality_visible" }
+        {
+          "id": "thanks",
+          "text": "谢谢师姐。",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "hongxiao",
+              "delta": 5
+            },
+            {
+              "type": "set_flag",
+              "flag": "met_hongxiao",
+              "value": true
+            }
+          ],
+          "nextNodeId": "hongxiao_causality_visible"
+        }
       ]
     },
     "hongxiao_causality_visible": {
@@ -90,7 +229,18 @@
       "speaker": "旁白",
       "text": "你突然注意到，红绡师姐头顶隐约浮现出一条丝线——那是血红色的。作为转生者，你能看到他人的「因果线」。红色……代表大恶。",
       "options": [
-        { "id": "shock", "text": "（掩饰惊讶）师姐的丹药一定很厉害吧。", "effects": [{ "type": "set_flag", "flag": "triggered_c1_hall_ceremony", "value": true }], "nextNodeId": "hall_exit" }
+        {
+          "id": "shock",
+          "text": "（掩饰惊讶）师姐的丹药一定很厉害吧。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_hall_ceremony",
+              "value": true
+            }
+          ],
+          "nextNodeId": "hall_exit"
+        }
       ]
     },
     "hall_exit": {
@@ -98,7 +248,19 @@
       "speaker": "旁白",
       "text": "拜师仪式结束。云深子吩咐你去弟子居所安顿，随后可自行熟悉宗门。",
       "options": [
-        { "id": "to_housing", "text": "前往弟子居所", "effects": [{ "type": "teleport", "scene": "OverworldScene", "x": 120, "y": 120 }], "nextNodeId": "" }
+        {
+          "id": "to_housing",
+          "text": "前往弟子居所",
+          "effects": [
+            {
+              "type": "teleport",
+              "scene": "OverworldScene",
+              "x": 120,
+              "y": 120
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     },
     "housing_entry": {
@@ -106,7 +268,18 @@
       "speaker": "旁白",
       "text": "弟子居所比想象中宽敞，几位师兄师姐各自忙碌着。一位书生模样的青年正在翻阅阵法书。",
       "options": [
-        { "id": "look_around", "text": "四处看看", "effects": [{ "type": "set_flag", "flag": "triggered_c1_housing_seniors", "value": true }], "nextNodeId": "meet_moyan_hint" }
+        {
+          "id": "look_around",
+          "text": "四处看看",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_housing_seniors",
+              "value": true
+            }
+          ],
+          "nextNodeId": "meet_moyan_hint"
+        }
       ]
     },
     "meet_moyan_hint": {
@@ -114,8 +287,40 @@
       "speaker": "墨言",
       "text": "……（他合上书，看了你一眼）新来的？天剑宗这个地方，多看，少说。",
       "options": [
-        { "id": "ask_why", "text": "三师兄何出此言？", "effects": [{ "type": "change_affinity", "npcId": "moyan", "delta": 2 }, { "type": "set_flag", "flag": "met_moyan", "value": true }], "nextNodeId": "meet_baizhi_clingy" },
-        { "id": "nod", "text": "弟子记住了。", "effects": [{ "type": "change_affinity", "npcId": "moyan", "delta": 5 }, { "type": "set_flag", "flag": "met_moyan", "value": true }], "nextNodeId": "meet_baizhi_clingy" }
+        {
+          "id": "ask_why",
+          "text": "三师兄何出此言？",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "moyan",
+              "delta": 2
+            },
+            {
+              "type": "set_flag",
+              "flag": "met_moyan",
+              "value": true
+            }
+          ],
+          "nextNodeId": "meet_baizhi_clingy"
+        },
+        {
+          "id": "nod",
+          "text": "弟子记住了。",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "moyan",
+              "delta": 5
+            },
+            {
+              "type": "set_flag",
+              "flag": "met_moyan",
+              "value": true
+            }
+          ],
+          "nextNodeId": "meet_baizhi_clingy"
+        }
       ]
     },
     "meet_baizhi_clingy": {
@@ -123,7 +328,23 @@
       "speaker": "白芷",
       "text": "小师妹！你可算来了，我等你好久了！我是你四师姐白芷，走，我带你逛宗门！",
       "options": [
-        { "id": "friendly", "text": "谢谢四师姐。", "effects": [{ "type": "change_affinity", "npcId": "baizhi", "delta": 5 }, { "type": "set_flag", "flag": "met_baizhi", "value": true }], "nextNodeId": "baizhi_thought" }
+        {
+          "id": "friendly",
+          "text": "谢谢四师姐。",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "baizhi",
+              "delta": 5
+            },
+            {
+              "type": "set_flag",
+              "flag": "met_baizhi",
+              "value": true
+            }
+          ],
+          "nextNodeId": "baizhi_thought"
+        }
       ]
     },
     "baizhi_thought": {
@@ -131,7 +352,18 @@
       "speaker": "旁白",
       "text": "白芷热情得有些过分。你隐约注意到，她眼中闪过一丝审视——像是在评估什么。或许只是错觉？",
       "options": [
-        { "id": "leave", "text": "弟子想去后山看看。", "effects": [{ "type": "set_flag", "flag": "knows_rules", "value": true }], "nextNodeId": "housing_exit" }
+        {
+          "id": "leave",
+          "text": "弟子想去后山看看。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "knows_rules",
+              "value": true
+            }
+          ],
+          "nextNodeId": "housing_exit"
+        }
       ]
     },
     "housing_exit": {
@@ -139,7 +371,19 @@
       "speaker": "旁白",
       "text": "你离开弟子居所。后山的方向传来阵阵灵兽低吼……",
       "options": [
-        { "id": "to_mountain", "text": "前往后山", "effects": [{ "type": "teleport", "scene": "OverworldScene", "x": 48, "y": 240 }], "nextNodeId": "" }
+        {
+          "id": "to_mountain",
+          "text": "前往后山",
+          "effects": [
+            {
+              "type": "teleport",
+              "scene": "OverworldScene",
+              "x": 48,
+              "y": 240
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     },
     "meditation_first": {
@@ -147,8 +391,35 @@
       "speaker": "旁白",
       "text": "修炼静室空无一人，只有蒲团和一本落灰的心法。",
       "options": [
-        { "id": "read", "text": "翻阅心法", "effects": [{ "type": "set_flag", "flag": "read_basic_manual", "value": true }, { "type": "set_flag", "flag": "triggered_c1_meditation_first", "value": true }], "nextNodeId": "manual_text" },
-        { "id": "leave_room", "text": "离开", "effects": [{ "type": "set_flag", "flag": "triggered_c1_meditation_first", "value": true }], "nextNodeId": "" }
+        {
+          "id": "read",
+          "text": "翻阅心法",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "read_basic_manual",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_meditation_first",
+              "value": true
+            }
+          ],
+          "nextNodeId": "manual_text"
+        },
+        {
+          "id": "leave_room",
+          "text": "离开",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_meditation_first",
+              "value": true
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     },
     "manual_text": {
@@ -156,8 +427,34 @@
       "speaker": "旁白",
       "text": "「剑心通明，万法归一。修剑先修心，心正则剑正。」",
       "options": [
-        { "id": "meditate", "text": "坐下冥想", "effects": [{ "type": "change_sword_heart", "delta": 5 }], "nextNodeId": "meditation_benefit" },
-        { "id": "close_book", "text": "合上书本", "effects": [], "nextNodeId": "" }
+        {
+          "id": "meditate",
+          "text": "坐下冥想",
+          "effects": [
+            {
+              "type": "change_sword_heart",
+              "delta": 5
+            },
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_meditation_manual",
+              "value": true
+            }
+          ],
+          "nextNodeId": "meditation_benefit"
+        },
+        {
+          "id": "close_book",
+          "text": "合上书本",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_meditation_manual",
+              "value": true
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     },
     "meditation_benefit": {
@@ -165,7 +462,12 @@
       "speaker": "旁白",
       "text": "你感觉体内的灵力更加凝实了。",
       "options": [
-        { "id": "done", "text": "继续", "effects": [], "nextNodeId": "" }
+        {
+          "id": "done",
+          "text": "继续",
+          "effects": [],
+          "nextNodeId": ""
+        }
       ]
     },
     "mountain_entry": {
@@ -173,7 +475,18 @@
       "speaker": "旁白",
       "text": "后山林木幽深，灵气比宗门内浓郁数倍。忽然，一只白狐从树丛中探出头来，口吐人言。",
       "options": [
-        { "id": "surprised", "text": "……狐狸会说话？", "effects": [{ "type": "set_flag", "flag": "triggered_c1_mountain_xuetuan", "value": true }], "nextNodeId": "meet_xuetuan_talk" }
+        {
+          "id": "surprised",
+          "text": "……狐狸会说话？",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_mountain_xuetuan",
+              "value": true
+            }
+          ],
+          "nextNodeId": "meet_xuetuan_talk"
+        }
       ]
     },
     "meet_xuetuan_talk": {
@@ -181,8 +494,40 @@
       "speaker": "雪团",
       "text": "凡人自然听不见我说话。但你不一样——你是「转生者」，对吗？",
       "options": [
-        { "id": "deny", "text": "你在说什么？", "effects": [{ "type": "change_affinity", "npcId": "xuetuan", "delta": 2 }, { "type": "set_flag", "flag": "met_xuetuan", "value": true }], "nextNodeId": "xuetuan_identity_hint" },
-        { "id": "admit", "text": "……你怎么知道？", "effects": [{ "type": "change_affinity", "npcId": "xuetuan", "delta": 5 }, { "type": "set_flag", "flag": "met_xuetuan", "value": true }], "nextNodeId": "xuetuan_identity_hint" }
+        {
+          "id": "deny",
+          "text": "你在说什么？",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "xuetuan",
+              "delta": 2
+            },
+            {
+              "type": "set_flag",
+              "flag": "met_xuetuan",
+              "value": true
+            }
+          ],
+          "nextNodeId": "xuetuan_identity_hint"
+        },
+        {
+          "id": "admit",
+          "text": "……你怎么知道？",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "xuetuan",
+              "delta": 5
+            },
+            {
+              "type": "set_flag",
+              "flag": "met_xuetuan",
+              "value": true
+            }
+          ],
+          "nextNodeId": "xuetuan_identity_hint"
+        }
       ]
     },
     "xuetuan_identity_hint": {
@@ -190,7 +535,12 @@
       "speaker": "雪团",
       "text": "千年前，我曾与你的前世有过一面之缘。去后山深处看看吧，有些东西在等你发现。",
       "options": [
-        { "id": "ask_more", "text": "我的前世是什么人？", "effects": [], "nextNodeId": "xuetuan_vague" }
+        {
+          "id": "ask_more",
+          "text": "我的前世是什么人？",
+          "effects": [],
+          "nextNodeId": "xuetuan_vague"
+        }
       ]
     },
     "xuetuan_vague": {
@@ -198,7 +548,12 @@
       "speaker": "雪团",
       "text": "时机到了，你自然会知道。记住——在天剑宗，不要相信任何人，包括你的师父。",
       "options": [
-        { "id": "to_deep", "text": "（继续深入后山）", "effects": [], "nextNodeId": "" }
+        {
+          "id": "to_deep",
+          "text": "（继续深入后山）",
+          "effects": [],
+          "nextNodeId": ""
+        }
       ]
     },
     "disciple_missing": {
@@ -206,7 +561,18 @@
       "speaker": "李师兄",
       "text": "小师妹？你来得正好。外门弟子周铁柱已经三天没有出现了，你可见过他？",
       "options": [
-        { "id": "no", "text": "弟子没有见过。", "effects": [{ "type": "set_flag", "flag": "checked_missing_disciple", "value": true }], "nextNodeId": "li_worried" }
+        {
+          "id": "no",
+          "text": "弟子没有见过。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "checked_missing_disciple",
+              "value": true
+            }
+          ],
+          "nextNodeId": "li_worried"
+        }
       ]
     },
     "li_worried": {
@@ -214,7 +580,12 @@
       "speaker": "李师兄",
       "text": "奇怪……他临走前说要去丹堂附近采药。丹堂那种地方，外门弟子怎么能随便靠近？",
       "options": [
-        { "id": "ask_dantang", "text": "丹堂有什么问题吗？", "effects": [], "nextNodeId": "li_hint" }
+        {
+          "id": "ask_dantang",
+          "text": "丹堂有什么问题吗？",
+          "effects": [],
+          "nextNodeId": "li_hint"
+        }
       ]
     },
     "li_hint": {
@@ -222,8 +593,30 @@
       "speaker": "李师兄",
       "text": "（压低声音）我听说丹堂偶尔有异味飘出来，像是……血腥味。你最好不要多管闲事。",
       "options": [
-        { "id": "investigate", "text": "弟子想去看看。", "effects": [{ "type": "set_flag", "flag": "missing_disciple_investigate", "value": true }], "nextNodeId": "" },
-        { "id": "ignore", "text": "弟子明白了。", "effects": [{ "type": "set_flag", "flag": "missing_disciple_ignored", "value": true }], "nextNodeId": "" }
+        {
+          "id": "investigate",
+          "text": "弟子想去看看。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "missing_disciple_investigate",
+              "value": true
+            }
+          ],
+          "nextNodeId": ""
+        },
+        {
+          "id": "ignore",
+          "text": "弟子明白了。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "missing_disciple_ignored",
+              "value": true
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     },
     "dantang_residue": {
@@ -231,9 +624,70 @@
       "speaker": "旁白",
       "text": "后山深处的一块岩石旁，你发现了一些可疑的残渣。闻起来像是某种丹药的残留，但带着一股令人作呕的血腥味。",
       "options": [
-        { "id": "report", "text": "报告师父", "effects": [{ "type": "set_flag", "flag": "reported_dantang", "value": true }, { "type": "change_morality", "delta": 5 }], "nextNodeId": "dantang_report" },
-        { "id": "investigate", "text": "暗中调查", "effects": [{ "type": "set_flag", "flag": "investigating_hongxiao", "value": true }], "nextNodeId": "dantang_investigate" },
-        { "id": "trade", "text": "与红绡交易", "effects": [{ "type": "change_affinity", "npcId": "hongxiao", "delta": 10 }, { "type": "change_morality", "delta": -5 }, { "type": "set_flag", "flag": "traded_with_hongxiao", "value": true }], "nextNodeId": "dantang_trade" }
+        {
+          "id": "report",
+          "text": "报告师父",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "reported_dantang",
+              "value": true
+            },
+            {
+              "type": "change_morality",
+              "delta": 5
+            },
+            {
+              "type": "set_flag",
+              "flag": "dantang_choice_made",
+              "value": true
+            }
+          ],
+          "nextNodeId": "dantang_report"
+        },
+        {
+          "id": "investigate",
+          "text": "暗中调查",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "investigating_hongxiao",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "dantang_choice_made",
+              "value": true
+            }
+          ],
+          "nextNodeId": "dantang_investigate"
+        },
+        {
+          "id": "trade",
+          "text": "与红绡交易",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "hongxiao",
+              "delta": 10
+            },
+            {
+              "type": "change_morality",
+              "delta": -5
+            },
+            {
+              "type": "set_flag",
+              "flag": "traded_with_hongxiao",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "dantang_choice_made",
+              "value": true
+            }
+          ],
+          "nextNodeId": "dantang_trade"
+        }
       ]
     },
     "dantang_report": {
@@ -241,7 +695,12 @@
       "speaker": "旁白",
       "text": "你将发现禀报了云深子。师父沉吟片刻，说会派人调查。但第二天，那块岩石旁的残渣消失得一干二净。",
       "options": [
-        { "id": "leave", "text": "继续", "effects": [], "nextNodeId": "" }
+        {
+          "id": "leave",
+          "text": "继续",
+          "effects": [],
+          "nextNodeId": ""
+        }
       ]
     },
     "dantang_investigate": {
@@ -249,7 +708,12 @@
       "speaker": "旁白",
       "text": "你暗中收集了一些残渣样本。这是人血的味道——你确定。二师姐红绡的丹堂，到底在炼制什么？",
       "options": [
-        { "id": "continue", "text": "继续深入后山", "effects": [], "nextNodeId": "" }
+        {
+          "id": "continue",
+          "text": "继续深入后山",
+          "effects": [],
+          "nextNodeId": ""
+        }
       ]
     },
     "dantang_trade": {
@@ -257,7 +721,12 @@
       "speaker": "旁白",
       "text": "你带着残渣去找红绡。她看到残渣的瞬间，眼中闪过一丝寒意，但随即笑靥如花。",
       "options": [
-        { "id": "next", "text": "继续", "effects": [], "nextNodeId": "hongxiao_trade_dialogue" }
+        {
+          "id": "next",
+          "text": "继续",
+          "effects": [],
+          "nextNodeId": "hongxiao_trade_dialogue"
+        }
       ]
     },
     "hongxiao_trade_dialogue": {
@@ -265,7 +734,18 @@
       "speaker": "红绡",
       "text": "师妹好眼力。这是炼制「生灵丹」的副产品，可提升修为。想要的话，师姐可以给你一颗——但你要答应师姐，不要告诉任何人。",
       "options": [
-        { "id": "accept", "text": "弟子答应。", "effects": [{ "type": "add_item", "itemId": "suspect_pill", "quantity": 1 }], "nextNodeId": "" }
+        {
+          "id": "accept",
+          "text": "弟子答应。",
+          "effects": [
+            {
+              "type": "add_item",
+              "itemId": "suspect_pill",
+              "quantity": 1
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     },
     "xiaohan_practicing": {
@@ -273,7 +753,18 @@
       "speaker": "旁白",
       "text": "后山最深处，你看到了一个不可能忘记的画面——大师兄萧寒站在血红色的阵法中央，周身缠绕着漆黑的剑气。",
       "options": [
-        { "id": "watch", "text": "（躲在一旁观察）", "effects": [{ "type": "set_flag", "flag": "triggered_c1_xiaohan_forbidden", "value": true }], "nextNodeId": "xiaohan_dialogue" }
+        {
+          "id": "watch",
+          "text": "（躲在一旁观察）",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_xiaohan_forbidden",
+              "value": true
+            }
+          ],
+          "nextNodeId": "xiaohan_dialogue"
+        }
       ]
     },
     "xiaohan_dialogue": {
@@ -281,9 +772,71 @@
       "speaker": "萧寒",
       "text": "……谁？！（剑气骤然收敛，他转身看向你，眼神如刀）你看到了多少？",
       "options": [
-        { "id": "threaten", "text": "我要报告师父！", "effects": [{ "type": "change_affinity", "npcId": "xiaohan", "delta": -20 }, { "type": "change_morality", "delta": 5 }, { "type": "set_flag", "flag": "xiaohan_hostile", "value": true }, { "type": "set_flag", "flag": "xiaohan_choice_made", "value": true }], "nextNodeId": "xiaohan_hostile_reaction" },
-        { "id": "ignore", "text": "弟子什么都没看见。", "effects": [{ "type": "set_flag", "flag": "xiaohan_ignored", "value": true }, { "type": "set_flag", "flag": "xiaohan_choice_made", "value": true }], "nextNodeId": "xiaohan_ignore_reaction" },
-        { "id": "understand", "text": "大师兄……一定有您的苦衷。", "effects": [{ "type": "change_affinity", "npcId": "xiaohan", "delta": 10 }, { "type": "set_flag", "flag": "xiaohan_trust", "value": true }, { "type": "set_flag", "flag": "xiaohan_choice_made", "value": true }], "nextNodeId": "xiaohan_trust_reaction" }
+        {
+          "id": "threaten",
+          "text": "我要报告师父！",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "xiaohan",
+              "delta": -20
+            },
+            {
+              "type": "change_morality",
+              "delta": 5
+            },
+            {
+              "type": "set_flag",
+              "flag": "xiaohan_hostile",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "xiaohan_choice_made",
+              "value": true
+            }
+          ],
+          "nextNodeId": "xiaohan_hostile_reaction"
+        },
+        {
+          "id": "ignore",
+          "text": "弟子什么都没看见。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "xiaohan_ignored",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "xiaohan_choice_made",
+              "value": true
+            }
+          ],
+          "nextNodeId": "xiaohan_ignore_reaction"
+        },
+        {
+          "id": "understand",
+          "text": "大师兄……一定有您的苦衷。",
+          "effects": [
+            {
+              "type": "change_affinity",
+              "npcId": "xiaohan",
+              "delta": 10
+            },
+            {
+              "type": "set_flag",
+              "flag": "xiaohan_trust",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "xiaohan_choice_made",
+              "value": true
+            }
+          ],
+          "nextNodeId": "xiaohan_trust_reaction"
+        }
       ]
     },
     "xiaohan_hostile_reaction": {
@@ -291,7 +844,17 @@
       "speaker": "萧寒",
       "text": "报告？哼，你以为师父不知道吗？（他冷笑）既然你找死，我就让你见识一下真正的力量。",
       "options": [
-        { "id": "fight", "text": "（迎战）", "effects": [{ "type": "start_battle", "enemyGroupId": "ch1_boss_xiaohan_clone" }], "nextNodeId": "boss_wait" }
+        {
+          "id": "fight",
+          "text": "（迎战）",
+          "effects": [
+            {
+              "type": "start_battle",
+              "enemyGroupId": "ch1_boss_xiaohan_clone"
+            }
+          ],
+          "nextNodeId": "boss_wait"
+        }
       ]
     },
     "xiaohan_ignore_reaction": {
@@ -299,7 +862,12 @@
       "speaker": "萧寒",
       "text": "……（他盯着你看了一会儿）走吧。但记住，今天的事如果你说出去一个字，我不会手软。",
       "options": [
-        { "id": "leave", "text": "弟子告退。", "effects": [], "nextNodeId": "" }
+        {
+          "id": "leave",
+          "text": "弟子告退。",
+          "effects": [],
+          "nextNodeId": ""
+        }
       ]
     },
     "xiaohan_trust_reaction": {
@@ -307,7 +875,17 @@
       "speaker": "萧寒",
       "text": "……（他沉默良久）你是第一个这么说的人。来，让我看看你有没有资格说这种话。",
       "options": [
-        { "id": "accept_test", "text": "弟子接受试炼。", "effects": [{ "type": "start_battle", "enemyGroupId": "ch1_boss_xiaohan_clone" }], "nextNodeId": "boss_wait" }
+        {
+          "id": "accept_test",
+          "text": "弟子接受试炼。",
+          "effects": [
+            {
+              "type": "start_battle",
+              "enemyGroupId": "ch1_boss_xiaohan_clone"
+            }
+          ],
+          "nextNodeId": "boss_wait"
+        }
       ]
     },
     "boss_wait": {
@@ -315,7 +893,12 @@
       "speaker": "旁白",
       "text": "（战斗结束后返回）",
       "options": [
-        { "id": "continue", "text": "继续", "effects": [], "nextNodeId": "" }
+        {
+          "id": "continue",
+          "text": "继续",
+          "effects": [],
+          "nextNodeId": ""
+        }
       ]
     },
     "post_boss_win": {
@@ -323,7 +906,18 @@
       "speaker": "萧寒",
       "text": "……不错。能接下我的剑意分身，你有资格知道更多。这本《噬灵剑诀》入门式你收好，不要让别人看到。",
       "options": [
-        { "id": "receive", "text": "谢大师兄。", "effects": [{ "type": "add_item", "itemId": "basic_sword_manual", "quantity": 1 }], "nextNodeId": "boss_exit" }
+        {
+          "id": "receive",
+          "text": "谢大师兄。",
+          "effects": [
+            {
+              "type": "add_item",
+              "itemId": "basic_sword_manual",
+              "quantity": 1
+            }
+          ],
+          "nextNodeId": "boss_exit"
+        }
       ]
     },
     "post_boss_lose": {
@@ -331,7 +925,12 @@
       "speaker": "萧寒",
       "text": "……就这点本事？（他摇摇头）罢了，你还太弱。回去修炼吧，等你变强了再来找我。",
       "options": [
-        { "id": "leave", "text": "……弟子明白了。", "effects": [], "nextNodeId": "boss_exit" }
+        {
+          "id": "leave",
+          "text": "……弟子明白了。",
+          "effects": [],
+          "nextNodeId": "boss_exit"
+        }
       ]
     },
     "boss_exit": {
@@ -339,7 +938,19 @@
       "speaker": "旁白",
       "text": "天色渐暗，你拖着疲惫的身体返回弟子居所。今天发生的一切，像是一场梦。",
       "options": [
-        { "id": "return", "text": "返回居所", "effects": [{ "type": "teleport", "scene": "OverworldScene", "x": 120, "y": 120 }], "nextNodeId": "" }
+        {
+          "id": "return",
+          "text": "返回居所",
+          "effects": [
+            {
+              "type": "teleport",
+              "scene": "OverworldScene",
+              "x": 120,
+              "y": 120
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     },
     "return_housing": {
@@ -347,7 +958,18 @@
       "speaker": "旁白",
       "text": "你回到弟子居所，发现桌上多了一封信。信封上没有署名，只画着一把断剑。",
       "options": [
-        { "id": "open", "text": "打开信件", "effects": [{ "type": "set_flag", "flag": "triggered_c1_housing_ending", "value": true }], "nextNodeId": "mysterious_letter" }
+        {
+          "id": "open",
+          "text": "打开信件",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "triggered_c1_housing_ending",
+              "value": true
+            }
+          ],
+          "nextNodeId": "mysterious_letter"
+        }
       ]
     },
     "mysterious_letter": {
@@ -355,7 +977,12 @@
       "speaker": "神秘信件",
       "text": "「天剑宗的历史，远比你想象的复杂。云深子不是他表面那样。去后山禁地看看吧，真相在那里等你。」",
       "options": [
-        { "id": "read_more", "text": "继续阅读", "effects": [], "nextNodeId": "get_torn_map" }
+        {
+          "id": "read_more",
+          "text": "继续阅读",
+          "effects": [],
+          "nextNodeId": "get_torn_map"
+        }
       ]
     },
     "get_torn_map": {
@@ -363,7 +990,31 @@
       "speaker": "旁白",
       "text": "信中夹着一张残缺的地图碎片，指向一个叫做「封印之地」的地方。",
       "options": [
-        { "id": "take", "text": "收起地图", "effects": [{ "type": "add_item", "itemId": "torn_map", "quantity": 1 }, { "type": "set_flag", "flag": "chapter1_complete", "value": true }, { "type": "complete_quest", "questId": "main_chapter1" }], "nextNodeId": "chapter1_end" }
+        {
+          "id": "take",
+          "text": "收起地图",
+          "effects": [
+            {
+              "type": "add_item",
+              "itemId": "torn_map",
+              "quantity": 1
+            },
+            {
+              "type": "set_flag",
+              "flag": "chapter1_complete",
+              "value": true
+            },
+            {
+              "type": "complete_quest",
+              "questId": "main_chapter1"
+            },
+            {
+              "type": "start_quest",
+              "questId": "main_chapter2"
+            }
+          ],
+          "nextNodeId": "chapter1_end"
+        }
       ]
     },
     "chapter1_end": {
@@ -371,7 +1022,12 @@
       "speaker": "旁白",
       "text": "第一章：初入宗门 — 完。更多的秘密，等待着你去揭开。",
       "options": [
-        { "id": "continue", "text": "继续", "effects": [], "nextNodeId": "" }
+        {
+          "id": "continue",
+          "text": "继续",
+          "effects": [],
+          "nextNodeId": ""
+        }
       ]
     },
     "ch2_yunlai_arrival": {
@@ -379,24 +1035,309 @@
       "speaker": "旁白",
       "text": "师父命你下山历练。你走出山门，沿着石阶来到云来镇。这是宗门与外界交汇之地，商贾行人络绎不绝。镇口立着一块石碑，上书「云来镇」三字。",
       "options": [
-        { "id": "continue", "text": "四处看看", "effects": [{ "type": "set_flag", "flag": "triggered_ch2_yunlai", "value": true }], "nextNodeId": "" }
+        {
+          "id": "continue",
+          "text": "四处看看",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "triggered_ch2_yunlai",
+              "value": true
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     },
     "ch2_yunlai_merchant": {
       "id": "ch2_yunlai_merchant",
       "speaker": "行商",
-      "text": "哟，是天剑宗的小师父吧？来来来，我这里有些从五湖四海带来的稀罕物件，看看有没有需要的？最近山里可不太平，小师父下山要多加小心啊。",
+      "text": "哟，是天剑宗的小师父吧？……最近山里可不太平。丹堂那边夜里总有股洗不掉的怪味，万卷楼的墨言公子也整日把自己埋在旧典籍里。",
       "options": [
-        { "id": "close", "text": "多谢提醒。", "effects": [], "nextNodeId": "" }
+        {
+          "id": "ask",
+          "text": "丹堂与万卷楼……能说得再详细些吗？",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch2_merchant_met",
+              "value": true
+            }
+          ],
+          "nextNodeId": "ch2_merchant_clue"
+        },
+        {
+          "id": "close",
+          "text": "多谢提醒。",
+          "effects": [],
+          "nextNodeId": ""
+        }
       ]
     },
     "ch2_library_arrival": {
       "id": "ch2_library_arrival",
       "speaker": "墨言",
-      "text": "你……？为何会来此处？我正在查找一些关于「封印之地」的资料。这里的典籍或许藏着线索。你若有兴趣，不妨一同查阅。",
+      "text": "你果然来了。我在万卷楼的暗格里找到了这本《云深秘录》——千年前，师父另有名号，唤作「云深魔君」。他建天剑宗，是为向当年封印他的正道诸圣复仇。",
       "options": [
-        { "id": "accept", "text": "愿意帮忙", "effects": [{ "type": "set_flag", "flag": "met_moyan_library", "value": true }], "nextNodeId": "" },
-        { "id": "decline", "text": "我还有事。", "effects": [], "nextNodeId": "" }
+        {
+          "id": "accept",
+          "text": "我和你一起查下去。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "knows_master_truth",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "met_moyan_library",
+              "value": true
+            },
+            {
+              "type": "add_item",
+              "itemId": "ancient_scroll",
+              "quantity": 1
+            },
+            {
+              "type": "change_affinity",
+              "npcId": "moyan",
+              "delta": 10
+            }
+          ],
+          "nextNodeId": "ch2_library_truth"
+        },
+        {
+          "id": "hesitate",
+          "text": "此事太过凶险，容我想想。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch2_merchant_clue": {
+      "id": "ch2_merchant_clue",
+      "speaker": "行商",
+      "text": "小师父可别说是我讲的。有人看见丹堂的人在后山倒药渣；而万卷楼深处，据说收着千年前封印之战的禁书。你要查，就先去万卷楼寻墨言公子吧。",
+      "options": [
+        {
+          "id": "go",
+          "text": "我明白了，多谢。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch2_merchant_met",
+              "value": true
+            }
+          ],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch2_merchant_repeat": {
+      "id": "ch2_merchant_repeat",
+      "speaker": "行商",
+      "text": "万卷楼就在云来镇北边，小师父快去看看吧。若真查出什么，可别忘了照应我们这些凡人。",
+      "options": [
+        {
+          "id": "close",
+          "text": "一定。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch2_library_truth": {
+      "id": "ch2_library_truth",
+      "speaker": "墨言",
+      "text": "这本《云深秘录》你收好。师父若知道我们查到这里，一定会在天剑殿等你。去吧——无论你最后如何选择，我都站在你这边。",
+      "options": [
+        {
+          "id": "go",
+          "text": "我这就去天剑殿。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch2_library_repeat": {
+      "id": "ch2_library_repeat",
+      "speaker": "墨言",
+      "text": "答案已经在你手里了。去天剑殿，当面问师父吧。",
+      "options": [
+        {
+          "id": "close",
+          "text": "我这就去。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "final_confrontation": {
+      "id": "final_confrontation",
+      "speaker": "云深子",
+      "text": "天剑殿的门在你身后缓缓合上。云深子背对着你，声音听不出喜怒：「你去了万卷楼，还带回了那本不该存在的东西。疏影，你很像我认识的一个人。」",
+      "options": [
+        {
+          "id": "ask_truth",
+          "text": "您……究竟是谁？",
+          "effects": [],
+          "nextNodeId": "final_truth_explain"
+        },
+        {
+          "id": "ready",
+          "text": "我已经知道该怎么做了。",
+          "effects": [],
+          "nextNodeId": "final_choice"
+        }
+      ]
+    },
+    "final_truth_explain": {
+      "id": "final_truth_explain",
+      "speaker": "云深子",
+      "text": "「千年前，正道诸圣唤我为云深魔君，将我封于此山。所谓天剑宗，不过是我借一具躯壳、一炉炉人丹与一柄柄噬魂剑，为自己攒下的复仇筹码。」他转过身，眼底没有半分愧色，「而你，是唯一能看穿因果线的人。现在，告诉我你的答案。」",
+      "options": [
+        {
+          "id": "to_choice",
+          "text": "……我明白了。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "knows_master_truth",
+              "value": true
+            }
+          ],
+          "nextNodeId": "final_choice"
+        }
+      ]
+    },
+    "final_choice": {
+      "id": "final_choice",
+      "speaker": "云深子",
+      "text": "「所以，林疏影，你的剑，将指向何方？」殿外的云海翻涌，仿佛整个天剑宗的命运都压在这一刻。",
+      "options": [
+        {
+          "id": "protect_truth",
+          "text": "揭露真相，也守住宗门与苍生。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ending_route",
+              "value": "good"
+            },
+            {
+              "type": "set_flag",
+              "flag": "final_choice_made",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "knows_master_truth",
+              "value": true
+            },
+            {
+              "type": "change_affinity",
+              "npcId": "yunshen",
+              "delta": 10
+            },
+            {
+              "type": "change_morality",
+              "delta": 15
+            },
+            {
+              "type": "trigger_ending"
+            }
+          ],
+          "nextNodeId": ""
+        },
+        {
+          "id": "join_demonic",
+          "text": "宗门待我不薄，我愿继承您的衣钵。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ending_route",
+              "value": "bad"
+            },
+            {
+              "type": "set_flag",
+              "flag": "joined_demonic",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "final_choice_made",
+              "value": true
+            },
+            {
+              "type": "change_affinity",
+              "npcId": "yunshen",
+              "delta": 5
+            },
+            {
+              "type": "change_morality",
+              "delta": -30
+            },
+            {
+              "type": "trigger_ending"
+            }
+          ],
+          "nextNodeId": ""
+        },
+        {
+          "id": "retire",
+          "text": "弟子不愿卷入纷争，愿归隐山林。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ending_route",
+              "value": "neutral"
+            },
+            {
+              "type": "set_flag",
+              "flag": "left_sect",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "final_choice_made",
+              "value": true
+            },
+            {
+              "type": "trigger_ending"
+            }
+          ],
+          "nextNodeId": ""
+        },
+        {
+          "id": "seek_past",
+          "text": "这一切与我的前世有关……我要独自寻找答案。",
+          "condition": {
+            "type": "item_check",
+            "itemId": "torn_map",
+            "quantity": 1
+          },
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ending_route",
+              "value": "hidden_ironic"
+            },
+            {
+              "type": "set_flag",
+              "flag": "elusive_ending",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "final_choice_made",
+              "value": true
+            },
+            {
+              "type": "trigger_ending"
+            }
+          ],
+          "nextNodeId": ""
+        }
       ]
     }
   }

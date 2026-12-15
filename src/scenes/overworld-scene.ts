@@ -6,7 +6,6 @@ import { DialoguePanel } from '../ui/dialogue-panel';
 import chapter1Dialogue from '../data/dialogues/chapter1.json';
 import type { DialogueData } from '../types/dialogue';
 import type { QuestData } from '../types/quest';
-import type { ItemData } from '../types/inventory';
 import type { PlayerBattleStats } from '../systems/battle-system';
 import { MapLoader, type MapData, type MapObject } from './map-loader';
 import { DayNightSystem } from '../systems/day-night-system';
@@ -14,14 +13,25 @@ import { QuestSystem } from '../systems/quest-system';
 import { WorldSystem } from '../systems/world-system';
 import { SaveSystem } from '../systems/save-system';
 import { InventorySystem } from '../systems/inventory-system';
+import { EquipmentSystem } from '../systems/equipment-system';
 import { SettingsSystem } from '../systems/settings-system';
+import { EndingSystem } from '../systems/ending-system';
+import type { EndingType } from '../types/ending';
+import type { GameSaveData } from '../types/save';
+import {
+  buildBattleStats,
+  gainExperience,
+  profileFromSave,
+  profileToSave,
+  type PlayerProfile,
+} from '../systems/player-profile';
 import { PauseMenu } from '../ui/pause-menu';
 import { TouchControls } from '../ui/touch-controls';
-import { uiTextStyle } from '../ui/text-style';
+import { pinToScreen, uiTextStyle } from '../ui/text-style';
 import { QuestTrackerHUD } from '../ui/quest-tracker-hud';
 import { DirectionArrow } from '../ui/direction-arrow';
 import questsData from '../data/quests.json';
-import itemsData from '../data/items.json';
+import { ITEM_CATALOG } from '../data/item-catalog';
 import gateMap from '../data/maps/gate.json';
 import mainHallMap from '../data/maps/main_hall.json';
 import disciplesHousingMap from '../data/maps/disciples_housing.json';
@@ -36,8 +46,11 @@ interface SceneTransitionData {
   playerY?: number;
   battleResult?: {
     battleGroupId: string;
-    result: 'victory' | 'defeat';
+    result: 'victory' | 'defeat' | 'fled';
     rewards?: { exp: number; drops: { itemId: string; quantity: number }[] };
+    itemsUsed?: { itemId: string; quantity: number }[];
+    playerHp?: number;
+    playerMp?: number;
   };
 }
 
@@ -47,6 +60,7 @@ interface StoryTrigger {
   objectId?: string;
   zone?: { x: number; y: number; w: number; h: number };
   requiredFlags: Record<string, boolean>;
+  requiredAnyFlags?: string[];
   blockedFlags?: string[];
   dialogueNodeId: string;
 }
@@ -93,6 +107,17 @@ export class OverworldScene extends Scene {
   private fogGraphics?: Phaser.GameObjects.Graphics;
   private currentMapId = 'gate';
   private inventorySystem!: InventorySystem;
+  private equipmentSystem!: EquipmentSystem;
+  private profile!: PlayerProfile;
+  private readonly endingSystem = new EndingSystem();
+  private storyChoices: string[] = [];
+  private storyCharactersHelped = new Set<string>();
+  private storyItemsCollected = new Set<string>();
+  private isSyncingQuest = false;
+  private endingTriggered = false;
+  private lastAutoSaveAt = 0;
+  private encounterCooldownUntil = 0;
+  private pendingMessages: string[] = [];
   private settingsSystem!: SettingsSystem;
   private pauseMenu!: PauseMenu;
   private escKey!: Phaser.Input.Keyboard.Key;
@@ -109,6 +134,7 @@ export class OverworldScene extends Scene {
   private eKeyWasDown = false;
   private bKeyWasDown = false;
   private touchInteractWasDown = false;
+  private lastTouchDialogueActionAt = 0;
   /** 场景切换/战斗淡出的 300ms 内禁止重复触发传送、遇敌与交互 */
   private isTransitioning = false;
   private lastNightTint = -1;
@@ -204,8 +230,17 @@ export class OverworldScene extends Scene {
       this.storyFlags = new Map(Object.entries(saved.story.flags ?? {}));
       this.storyAffinity = new Map(Object.entries(saved.story.affinity ?? {}));
       this.storyMorality = saved.story.morality ?? 0;
-      this.storySwordHeart = saved.story.swordHeart ?? 0;
+      this.storySwordHeart = saved.story.swordHeart ?? 50;
+      this.storyChoices = Array.isArray(saved.story.choices) ? [...saved.story.choices] : [];
+      this.storyCharactersHelped = new Set(
+        Array.isArray(saved.story.charactersHelped) ? saved.story.charactersHelped : []
+      );
+      this.storyItemsCollected = new Set(
+        Array.isArray(saved.story.itemsCollected) ? saved.story.itemsCollected : []
+      );
     }
+    this.profile = profileFromSave(saved?.player);
+    this.profile.swordHeart = this.storySwordHeart;
 
     this.dayNightSystem = new DayNightSystem(saved?.world?.currentTime ?? 360);
     this.questSystem = new QuestSystem(questsData as QuestData[]);
@@ -235,7 +270,7 @@ export class OverworldScene extends Scene {
       },
       {
         id: 'back_mountain', name: '后山', description: '灵兽出没之地',
-        unlockCondition: { type: 'quest', value: 'main_chapter1' },
+        unlockCondition: { type: 'flag', value: 'met_moyan' },
         fogRegion: { x: 0, y: 0, width: 800, height: 480 }, mapFile: 'back_mountain.json',
       },
     ]);
@@ -262,31 +297,51 @@ export class OverworldScene extends Scene {
     const targetMapId = data?.mapId ?? saved?.player?.position?.scene ?? this.currentMapId;
     this.currentMapId = targetMapId;
 
-    // 背包需在 applyBattleResult 之前创建：战斗返回时会即刻发放掉落物
-    this.inventorySystem = new InventorySystem(itemsData as ItemData[]);
+    // 背包/装备需在 applyBattleResult 之前恢复：战斗返回时会扣除消耗品并发放掉落物
+    this.inventorySystem = new InventorySystem(ITEM_CATALOG);
+    this.equipmentSystem = new EquipmentSystem(ITEM_CATALOG);
+    if (saved) {
+      this.inventorySystem.loadState(saved.inventory?.slots ?? []);
+      this.equipmentSystem.loadState(saved.inventory?.equipped ?? {});
+    } else {
+      this.grantStarterKit();
+    }
 
     // 战斗返回：先写回剧情旗帜，让 loadMap 内的剧情触发器能感知 boss_done 等状态；
-    // 存档推迟到玩家创建之后，保证写入的地图与位置正确
     const battleResult = data?.battleResult;
     if (battleResult) {
       this.applyBattleResult(battleResult);
     }
 
-    this.loadMap(this.currentMapId, data?.playerX, data?.playerY);
+    let spawnX = data?.playerX;
+    let spawnY = data?.playerY;
+    if ((spawnX === undefined || spawnY === undefined) && battleResult) {
+      const savedPosition = saved?.player?.position;
+      if (
+        savedPosition &&
+        savedPosition.scene === targetMapId &&
+        Number.isFinite(savedPosition.x) &&
+        Number.isFinite(savedPosition.y)
+      ) {
+        spawnX = savedPosition.x;
+        spawnY = savedPosition.y;
+      }
+    }
+
+    this.loadMap(this.currentMapId, spawnX, spawnY);
     this.setupDayNightOverlay();
     this.setupFogOverlay();
-    this.createPlayer(data?.playerX, data?.playerY);
+    this.createPlayer(spawnX, spawnY);
     this.setupCamera();
     this.setupCollisions();
     this.setupHUD();
+    // Story triggers fired inside loadMap() can open the dialogue panel before
+    // the camera switched to its 2x world zoom; re-pin it in screen space now.
+    this.dialoguePanel?.repin();
 
     this.questTrackerHUD = new QuestTrackerHUD(this, this.questSystem);
     this.directionArrow = new DirectionArrow(this);
     this.tabKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.TAB);
-
-    if (battleResult) {
-      this.autoSave();
-    }
 
     this.eKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     this.bKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.B);
@@ -294,28 +349,62 @@ export class OverworldScene extends Scene {
     this.escKey.on('down', () => this.pauseMenu.toggle());
 
     this.settingsSystem = new SettingsSystem();
-    this.pauseMenu = new PauseMenu(
-      this,
-      this.inventorySystem,
-      this.questSystem,
-      this.dayNightSystem,
-      this.settingsSystem,
-      () => ({ x: this.player.x, y: this.player.y }),
-      () => this.worldSystem.getAreaData(this.currentMapId)?.name ?? this.currentMapId,
-    );
+    this.pauseMenu = new PauseMenu(this, {
+      inventorySystem: this.inventorySystem,
+      equipmentSystem: this.equipmentSystem,
+      questSystem: this.questSystem,
+      dayNightSystem: this.dayNightSystem,
+      settingsSystem: this.settingsSystem,
+      profile: this.profile,
+      getStory: () => ({
+        flags: Object.fromEntries(this.storyFlags),
+        affinity: Object.fromEntries(this.storyAffinity),
+        choices: [...this.storyChoices],
+        morality: this.storyMorality,
+        swordHeart: this.storySwordHeart,
+      }),
+      getPosition: () => ({ x: this.player.x, y: this.player.y }),
+      currentMapName: () => this.MAP_NAMES[this.currentMapId] ?? this.currentMapId,
+      onSave: () => this.autoSave(),
+      exportSaveJSON: () => {
+        this.autoSave();
+        return this.saveSystem.exportToJSON();
+      },
+      importSaveJSON: (json: string) => {
+        const ok = this.saveSystem.importFromJSON(json);
+        if (ok) {
+          this.isDialogueOpen = false;
+          this.physics.resume();
+          this.time.delayedCall(80, () => this.scene.restart());
+        }
+        return ok;
+      },
+      onOpen: () => {
+        this.physics.pause();
+        this.player?.setVirtualDirection(0, 0);
+        const body = this.player?.body as Phaser.Physics.Arcade.Body | null;
+        body?.setVelocity(0, 0);
+      },
+      onClose: () => {
+        if (!this.isDialogueOpen) this.physics.resume();
+        this.lastAutoSaveAt = 0;
+      },
+    });
 
     this.touchControls = TouchControls.createIfTouch(this, {
       onInteract: () => {
+        if (this.dialoguePanel?.isVisible()) {
+          this.advanceDialogueFromTouch();
+          return;
+        }
         this.touchInteractWasDown = true;
         this.checkInteractions();
       },
-      onBattle: () => this.checkBattleTrigger(),
-      onMenu: () => this.pauseMenu.toggle(),
-      onDialogueAdvance: () => {
-        if (this.dialoguePanel?.isVisible()) {
-          this.dialoguePanel.handleInputTouch();
-        }
+      onBattle: () => {
+        if (!this.isDialogueOpen && !this.pauseMenu?.isVisible()) this.startDemoBattle();
       },
+      onMenu: () => this.pauseMenu.toggle(),
+      onDialogueAdvance: () => this.advanceDialogueFromTouch(),
     });
 
     this.dayNightSystem.on('phase_changed', () => {
@@ -324,6 +413,9 @@ export class OverworldScene extends Scene {
 
     // 依据恢复后的旗标/任务补齐区域解锁（并刷新迷雾）
     this.refreshAreaUnlocks();
+    this.syncQuestProgress();
+    this.autoSave();
+    this.flushPendingMessages();
   }
 
   /**
@@ -331,6 +423,7 @@ export class OverworldScene extends Scene {
    * 但本实例的字段不会重置；这里显式清理，避免引用已销毁对象或残留上一轮剧情状态。
    */
   private resetSceneState(): void {
+    this.currentMapId = 'gate';
     this.npcs = [];
     this.mapObjects = [];
     this.playerObstacleCollider = undefined;
@@ -341,6 +434,7 @@ export class OverworldScene extends Scene {
     this.eKeyWasDown = false;
     this.bKeyWasDown = false;
     this.touchInteractWasDown = false;
+    this.lastTouchDialogueActionAt = 0;
     this.playerSpawnX = undefined;
     this.playerSpawnY = undefined;
     this.lastNightTint = -1;
@@ -348,7 +442,15 @@ export class OverworldScene extends Scene {
     this.storyFlags = new Map();
     this.storyAffinity = new Map();
     this.storyMorality = 0;
-    this.storySwordHeart = 0;
+    this.storySwordHeart = 50;
+    this.storyChoices = [];
+    this.storyCharactersHelped = new Set();
+    this.storyItemsCollected = new Set();
+    this.isSyncingQuest = false;
+    this.endingTriggered = false;
+    this.lastAutoSaveAt = 0;
+    this.encounterCooldownUntil = 0;
+    this.pendingMessages = [];
     // TouchControls 在全局 ScaleManager 上注册了 resize 监听，不会随场景 shutdown 移除，
     // 必须显式销毁，否则每次切图/重进都会叠加一层监听
     this.touchControls?.destroy();
@@ -388,6 +490,9 @@ export class OverworldScene extends Scene {
     this.updateTeleportPrompts();
     this.eKeyWasDown = this.eKey.isDown;
     this.bKeyWasDown = this.bKey.isDown;
+    if (!this.isTransitioning && !this.isDialogueOpen && Date.now() - this.lastAutoSaveAt > 5000) {
+      this.autoSave();
+    }
 
     // Update quest tracker HUD
     const trackedQuestId = this.questTrackerHUD.getTrackedQuestId();
@@ -613,29 +718,29 @@ export class OverworldScene extends Scene {
   }
 
   private setupHUD(): void {
-    const halfW = this.cameras.main.width / 2;
-    const halfH = this.cameras.main.height / 2;
-
     const hintShown = localStorage.getItem('sitc_tutorial_hints_shown');
     if (hintShown) return;
 
-    const hintText = this.add.text(4 - halfW, 4 - halfH, 'WASD/方向键移动  E 交互  B 战斗', uiTextStyle({
-      fontSize: '7px',
+    const hintContainer = this.add.container(0, 0);
+    hintContainer.setDepth(96);
+    const hintText = this.add.text(0, 0, 'WASD / 方向键 移动    E 交互    Esc 菜单    B 试炼', uiTextStyle({
+      fontSize: '9px',
       color: '#ffffff',
-      backgroundColor: '#00000088',
-      padding: { x: 2, y: 1 },
+      backgroundColor: '#080d18cc',
+      padding: { x: 5, y: 3 },
     }));
-    hintText.setScrollFactor(0);
-    hintText.setDepth(10);
+    hintContainer.add(hintText);
+    pinToScreen(this, hintContainer, 8, 8);
     hintText.setName('tutorial-hint');
 
-    this.time.delayedCall(5000, () => {
+    this.time.delayedCall(7000, () => {
+      if (!hintContainer.active) return;
       this.tweens.add({
-        targets: hintText,
+        targets: hintContainer,
         alpha: 0,
         duration: 1000,
         onComplete: () => {
-          hintText.destroy();
+          hintContainer.destroy();
         },
       });
     });
@@ -724,33 +829,6 @@ export class OverworldScene extends Scene {
         }
       }
 
-      // Create teleport destination hints
-      for (const obj of this.mapObjects) {
-        if (obj.type === 'teleport' && obj.target) {
-          const cx = obj.x + obj.w / 2;
-          const cy = obj.y + obj.h / 2;
-          const targetName = this.MAP_NAMES[obj.target] ?? obj.target;
-
-          const hintText = this.add.text(
-            cx,
-            cy - 20,
-            `→ ${targetName}`,
-            uiTextStyle({
-              fontSize: '14px',
-              color: '#88ccff',
-              stroke: '#000000',
-              strokeThickness: 2,
-            })
-          );
-          hintText.setOrigin(0.5);
-          hintText.setDepth(10);
-          hintText.setAlpha(0);
-          hintText.setName('teleport-hint');
-
-          this.teleportHints.push({ text: hintText, cx, cy });
-        }
-      }
-
       // Create contextual interaction prompts for teleports
       for (const obj of this.mapObjects) {
         if (obj.type === 'teleport' && obj.id) {
@@ -761,19 +839,20 @@ export class OverworldScene extends Scene {
 
           let promptText = '';
           if (zoneState?.status === 'locked') {
-            promptText = '需完成任务后解锁';
+            promptText = zoneState.hint || '禁制未解';
           } else if (zoneState?.status === 'conditional') {
-            promptText = '条件未满足';
+            promptText = zoneState.hint || '条件未满足';
           } else {
             const targetName = this.MAP_NAMES[obj.target ?? ''] ?? obj.target ?? '';
-            promptText = `按 E 传送至 ${targetName}`;
+            promptText = `前往 ${targetName}`;
           }
 
-          const prompt = this.add.text(cx, cy - 28, promptText, uiTextStyle({
-            fontSize: '9px',
-            color: '#ffffff',
+          const prompt = this.add.text(cx, cy - 18, promptText, uiTextStyle({
+            fontSize: '6px',
+            color: zoneState?.status === 'available' ? '#ffffff' : '#ffcc77',
             stroke: '#000000',
             strokeThickness: 2,
+            align: 'center',
           }));
           prompt.setOrigin(0.5);
           prompt.setDepth(50);
@@ -896,7 +975,8 @@ export class OverworldScene extends Scene {
       }
 
       if (obj.type === 'encounter' && obj.battleGroupId) {
-        if (Math.random() < 0.01) {
+        if (Date.now() < this.encounterCooldownUntil) continue;
+        if (Math.random() < 0.003) {
           this.startEncounter(obj.battleGroupId);
           return;
         }
@@ -904,39 +984,103 @@ export class OverworldScene extends Scene {
     }
   }
 
+  private grantStarterKit(): void {
+    const starterItems: [string, number][] = [
+      ['hp_potion_small', 3],
+      ['mp_potion_small', 2],
+      ['herb', 4],
+      ['stone_shard', 3],
+      ['water_pearl', 1],
+      ['spirit_stone', 5],
+      ['iron_sword', 1],
+      ['cloth_robe', 1],
+    ];
+    for (const [itemId, quantity] of starterItems) {
+      this.inventorySystem.addItem(itemId, quantity);
+    }
+    this.equipmentSystem.equip('iron_sword');
+    this.equipmentSystem.equip('cloth_robe');
+  }
+
   private autoSave(): void {
-    const saveData = {
+    if (
+      !this.saveSystem ||
+      !this.profile ||
+      !this.inventorySystem ||
+      !this.equipmentSystem ||
+      !this.questSystem ||
+      !this.worldSystem ||
+      !this.dayNightSystem
+    ) {
+      return;
+    }
+    const position = {
+      scene: this.currentMapId,
+      x: this.player?.x ?? this.playerSpawnX ?? this.worldWidth / 2,
+      y: this.player?.y ?? this.playerSpawnY ?? this.worldHeight / 2,
+    };
+    const itemsCollected = new Set(this.storyItemsCollected);
+    for (const slot of this.inventorySystem.getSlots()) {
+      if (slot.itemId) itemsCollected.add(slot.itemId);
+    }
+    const saveData: GameSaveData = {
       version: '1.0',
       timestamp: Date.now(),
-      player: {
-        name: '主角',
-        level: 1,
-        exp: 0,
-        stats: { hp: 100, maxHp: 100, mp: 50, maxMp: 50, attack: 10, defense: 5, speed: 10, critRate: 0.05, critDamage: 1.5, element: 'metal' },
-        position: {
-          scene: this.currentMapId,
-          x: this.player?.x ?? this.playerSpawnX ?? this.worldWidth / 2,
-          y: this.player?.y ?? this.playerSpawnY ?? this.worldHeight / 2,
-        },
+      player: profileToSave(this.profile, position),
+      inventory: {
+        slots: this.inventorySystem.getSlots(),
+        equipped: this.equipmentSystem.getAllEquipped(),
       },
-      inventory: this.inventorySystem ? { slots: this.inventorySystem.getSlots(), equipped: {} } : { slots: [], equipped: {} },
-      quests: this.questSystem?.getState() ?? { active: [], completed: [] },
+      quests: this.questSystem.getState(),
       world: {
-        unlockedAreas: this.worldSystem?.getUnlockedAreas() ?? [],
-        currentTime: this.dayNightSystem?.getTime() ?? 360,
-        currentPhase: this.dayNightSystem?.getCurrentPhase() ?? 'dawn',
+        unlockedAreas: this.worldSystem.getUnlockedAreas(),
+        currentTime: this.dayNightSystem.getTime(),
+        currentPhase: this.dayNightSystem.getCurrentPhase(),
       },
       story: {
         flags: Object.fromEntries(this.storyFlags),
         affinity: Object.fromEntries(this.storyAffinity),
         morality: this.storyMorality,
         swordHeart: this.storySwordHeart,
-        choices: [],
-        charactersHelped: [],
-        itemsCollected: [],
+        choices: [...this.storyChoices],
+        charactersHelped: [...this.storyCharactersHelped],
+        itemsCollected: [...itemsCollected],
       },
     };
     this.saveSystem.save(saveData);
+    this.lastAutoSaveAt = Date.now();
+  }
+
+  private pushMessage(message: string): void {
+    if (message) this.pendingMessages.push(message);
+  }
+
+  private flushPendingMessages(): void {
+    if (this.pendingMessages.length === 0) return;
+    const message = this.pendingMessages.join('\n');
+    this.pendingMessages = [];
+    const container = this.add.container(0, 0);
+    container.setDepth(120);
+    const text = this.add.text(0, 0, message, uiTextStyle({
+      fontSize: '11px',
+      color: '#ffe08a',
+      align: 'center',
+      backgroundColor: '#080d18e6',
+      padding: { x: 8, y: 5 },
+      wordWrap: { width: 420, useAdvancedWrap: true },
+    }));
+    text.setOrigin(0.5, 0);
+    container.add(text);
+    pinToScreen(this, container, 320, 74);
+    this.time.delayedCall(4200, () => {
+      if (!container.active) return;
+      this.tweens.add({
+        targets: container,
+        alpha: 0,
+        duration: 500,
+        onComplete: () => container.destroy(),
+      });
+    });
   }
 
   private transitionToScene(sceneKey: string, x: number, y: number, targetMapId?: string): void {
@@ -1024,7 +1168,7 @@ export class OverworldScene extends Scene {
       this.floatingHint = undefined;
     }
     const hint = this.add.text(this.player.x, this.player.y - 24, text, {
-      fontSize: '10px',
+      fontSize: '6px',
       color: '#ffaa44',
       stroke: '#000000',
       strokeThickness: 2,
@@ -1105,6 +1249,7 @@ export class OverworldScene extends Scene {
       affinity: Object.fromEntries(this.storyAffinity),
       morality: this.storyMorality,
       swordHeart: this.storySwordHeart,
+      inventory: this.getInventoryCounts(),
     });
     this.dialogueSystem.loadDialogue(data, startNodeId);
 
@@ -1113,6 +1258,7 @@ export class OverworldScene extends Scene {
     this.dialogueSystem.on('complete_quest', this.onCompleteQuest);
     this.dialogueSystem.on('start_battle', this.onStartBattle);
     this.dialogueSystem.on('teleport', this.onTeleport);
+    this.dialogueSystem.on('trigger_ending', this.onTriggerEnding);
     for (const event of OverworldScene.DIALOGUE_EFFECT_EVENTS) {
       this.dialogueSystem.on(event, this.applyDialogueEffect);
     }
@@ -1141,11 +1287,21 @@ export class OverworldScene extends Scene {
   }
 
   private endDialogue(): void {
+    const dialogueState = this.dialogueSystem?.getState();
+    const history = this.dialogueSystem?.getHistory() ?? [];
+    for (const entry of history) {
+      if (!entry.selectedOptionId) continue;
+      const key = `${dialogueState?.dialogueId ?? 'dialogue'}:${entry.nodeId}:${entry.selectedOptionId}`;
+      if (!this.storyChoices.includes(key)) {
+        this.storyChoices.push(key);
+      }
+    }
     this.dialogueSystem?.off('start_quest', this.onStartQuest);
     this.dialogueSystem?.off('advance_quest', this.onAdvanceQuest);
     this.dialogueSystem?.off('complete_quest', this.onCompleteQuest);
     this.dialogueSystem?.off('start_battle', this.onStartBattle);
     this.dialogueSystem?.off('teleport', this.onTeleport);
+    this.dialogueSystem?.off('trigger_ending', this.onTriggerEnding);
     for (const event of OverworldScene.DIALOGUE_EFFECT_EVENTS) {
       this.dialogueSystem?.off(event, this.applyDialogueEffect);
     }
@@ -1159,25 +1315,162 @@ export class OverworldScene extends Scene {
   private onStartQuest = (e: unknown): void => {
     const evt = e as { questId: string };
     this.questSystem.acceptQuest(evt.questId);
+    this.syncQuestProgress();
+    this.autoSave();
   };
 
   private onAdvanceQuest = (e: unknown): void => {
     const evt = e as { questId: string; stage: string };
     this.questSystem.advanceObjective(evt.questId, evt.stage, 1);
+    this.syncQuestProgress();
     this.refreshAreaUnlocks();
+    this.autoSave();
   };
 
   private onCompleteQuest = (e: unknown): void => {
     const evt = e as { questId: string };
-    const quest = this.questSystem.getQuestData(evt.questId);
-    if (quest) {
-      for (const stage of quest.stages) {
-        for (const obj of stage.objectives) {
-          this.questSystem.advanceObjective(evt.questId, obj.id, obj.requiredCount);
+    this.grantQuestCompletion(evt.questId);
+    this.syncQuestProgress();
+    this.refreshAreaUnlocks();
+    this.autoSave();
+  };
+
+  private getInventoryCounts(): Record<string, number> {
+    const counts: Record<string, number> = {};
+    for (const slot of this.inventorySystem.getSlots()) {
+      if (slot.itemId && slot.quantity > 0) {
+        counts[slot.itemId] = (counts[slot.itemId] ?? 0) + slot.quantity;
+      }
+    }
+    return counts;
+  }
+
+  /**
+   * Story flags drive the quest log. Keeping the mapping explicit avoids the
+   * old bug where quest stages never advanced until the final complete_quest
+   * event force-finished every objective at once.
+   */
+  private syncQuestProgress(): void {
+    if (this.isSyncingQuest || !this.questSystem || !this.storyFlags) return;
+    this.isSyncingQuest = true;
+    try {
+      const flagObjectives: [string, string][] = [
+        ['has_token', 'meet_elder'],
+        ['main_hall_entered', 'attend_ceremony'],
+        ['met_moyan', 'meet_seniors'],
+        ['met_xuetuan', 'meet_xuetuan'],
+        ['dantang_choice_made', 'investigate_dantang'],
+        ['xiaohan_choice_made', 'confront_xiaohan'],
+        ['chapter1_complete', 'read_letter'],
+        ['triggered_ch2_yunlai', 'reach_yunlai'],
+        ['ch2_merchant_met', 'talk_merchant'],
+        ['knows_master_truth', 'research_library'],
+        ['final_choice_made', 'confront_master'],
+      ];
+
+      for (let pass = 0; pass < 3; pass++) {
+        let advanced = false;
+        for (const [flag, objectiveId] of flagObjectives) {
+          if (this.storyFlags.get(flag) !== true) continue;
+          for (const active of this.questSystem.getActiveQuests()) {
+            const quest = this.questSystem.getQuestData(active.questId);
+            if (!quest) continue;
+            const objective = quest.stages
+              .flatMap((stage) => stage.objectives)
+              .find((obj) => obj.id === objectiveId);
+            if (!objective) continue;
+            const progress = active.objectiveProgress[objectiveId] ?? 0;
+            if (progress < objective.requiredCount) {
+              this.questSystem.advanceObjective(
+                active.questId,
+                objectiveId,
+                objective.requiredCount - progress
+              );
+              advanced = true;
+            }
+          }
         }
+        if (!advanced) break;
+      }
+
+      for (const questId of this.questSystem.getCompletedQuests()) {
+        this.grantQuestCompletion(questId);
+      }
+    } finally {
+      this.isSyncingQuest = false;
+    }
+  }
+
+  private grantQuestCompletion(questId: string): void {
+    const quest = this.questSystem.getQuestData(questId);
+    if (!quest) return;
+    if (this.questSystem.isQuestActive(questId)) {
+      this.questSystem.completeQuest(questId);
+    } else if (!this.questSystem.isQuestCompleted(questId)) {
+      return;
+    }
+
+    const rewardFlag = `quest_rewarded_${questId}`;
+    if (this.storyFlags.get(rewardFlag) === true) return;
+    this.storyFlags.set(rewardFlag, true);
+
+    const rewards = quest.rewards;
+    if (rewards.exp > 0) {
+      const gain = gainExperience(this.profile, rewards.exp);
+      this.pushMessage(`任务完成：${quest.name}（经验 +${rewards.exp}）`);
+      if (gain.levelsGained > 0) {
+        this.profile.hp = this.profile.maxHp;
+        this.profile.mp = this.profile.maxMp;
+        this.pushMessage(`修为精进！等级提升至 Lv.${this.profile.level}`);
+      }
+    }
+    for (const reward of rewards.items ?? []) {
+      const result = this.inventorySystem.addItem(reward.itemId, reward.quantity);
+      if (result.added > 0) {
+        this.storyItemsCollected.add(reward.itemId);
+        const data = this.inventorySystem.getItemData(reward.itemId);
+        this.pushMessage(`获得 ${data?.name ?? reward.itemId} x${result.added}`);
+      }
+    }
+    if (rewards.flags) {
+      for (const [flag, value] of Object.entries(rewards.flags)) {
+        this.storyFlags.set(flag, value);
       }
     }
     this.refreshAreaUnlocks();
+  }
+
+  private calculateEnding(): EndingType {
+    const items = new Set(this.storyItemsCollected);
+    for (const slot of this.inventorySystem.getSlots()) {
+      if (slot.itemId && slot.quantity > 0) items.add(slot.itemId);
+    }
+    return this.endingSystem.calculateEnding({
+      flags: Object.fromEntries(this.storyFlags),
+      choices: [...this.storyChoices],
+      charactersHelped: [...this.storyCharactersHelped],
+      itemsCollected: [...items],
+      morality: this.storyMorality,
+    });
+  }
+
+  private onTriggerEnding = (_e: unknown): void => {
+    if (this.endingTriggered) return;
+    this.endingTriggered = true;
+
+    this.grantQuestCompletion('main_chapter2');
+    this.syncQuestProgress();
+    const endingId = this.calculateEnding();
+    this.autoSave();
+
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+    this.time.delayedCall(300, () => {
+      this.cameras.main.fadeOut(450, 0, 0, 0);
+      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+        this.scene.start('EndingScene', { endingId });
+      });
+    });
   };
 
   private onStartBattle = (e: unknown): void => {
@@ -1205,10 +1498,14 @@ export class OverworldScene extends Scene {
     // blockedFlags 保证只触发一次，避免反复冥想无限刷剑心
     { id: 'c1_meditation_manual', sceneId: 'meditation_room', objectId: 'manual_book', requiredFlags: { knows_rules: true }, blockedFlags: ['triggered_c1_meditation_manual', 'chapter1_complete'], dialogueNodeId: 'manual_text' },
     { id: 'c1_mountain_xuetuan', sceneId: 'back_mountain', requiredFlags: { met_moyan: true }, blockedFlags: ['triggered_c1_mountain_xuetuan', 'chapter1_complete'], dialogueNodeId: 'mountain_entry' },
-    { id: 'c1_dantang_residue', sceneId: 'back_mountain', objectId: 'story_dantang_residue', requiredFlags: { met_xuetuan: true }, blockedFlags: ['triggered_c1_dantang_residue', 'chapter1_complete'], dialogueNodeId: 'dantang_residue' },
-    { id: 'c1_xiaohan_forbidden', sceneId: 'back_mountain', objectId: 'story_xiaohan_forbidden', requiredFlags: { investigating_hongxiao: true }, blockedFlags: ['triggered_c1_xiaohan_forbidden', 'chapter1_complete'], dialogueNodeId: 'xiaohan_practicing' },
-    { id: 'c1_housing_ending', sceneId: 'disciples_housing', requiredFlags: { boss_done: true }, blockedFlags: ['triggered_c1_housing_ending', 'chapter1_complete'], dialogueNodeId: 'return_housing' },
+    // 丹堂残渣的三个选择（报告/暗查/交易）都会写入 dantang_choice_made，
+    // 主线不再因选择“报告师父”或“与红绡交易”而永久卡死。
+    { id: 'c1_dantang_residue', sceneId: 'back_mountain', objectId: 'story_dantang_residue', requiredFlags: { met_xuetuan: true }, blockedFlags: ['dantang_choice_made', 'chapter1_complete'], dialogueNodeId: 'dantang_residue' },
+    { id: 'c1_xiaohan_forbidden', sceneId: 'back_mountain', objectId: 'story_xiaohan_forbidden', requiredFlags: { dantang_choice_made: true }, blockedFlags: ['xiaohan_choice_made', 'chapter1_complete'], dialogueNodeId: 'xiaohan_practicing' },
+    // Boss 战后，或选择“装作没看见”后，回到弟子居所都能收到神秘来信。
+    { id: 'c1_housing_ending', sceneId: 'disciples_housing', requiredFlags: {}, requiredAnyFlags: ['boss_done', 'xiaohan_ignored'], blockedFlags: ['chapter1_complete'], dialogueNodeId: 'return_housing' },
     { id: 'ch2_yunlai_arrival', sceneId: 'yunlai_town', requiredFlags: { chapter1_complete: true }, blockedFlags: ['triggered_ch2_yunlai'], dialogueNodeId: 'ch2_yunlai_arrival' },
+    { id: 'final_confrontation', sceneId: 'main_hall', requiredFlags: { knows_master_truth: true }, blockedFlags: ['final_choice_made', 'game_complete'], dialogueNodeId: 'final_confrontation' },
   ];
 
   private resolveQuestTargetPosition(targetId: string | null): { x: number; y: number } | null {
@@ -1265,9 +1562,14 @@ export class OverworldScene extends Scene {
       const required = Object.entries(trigger.requiredFlags);
       if (required.some(([flag, val]) => this.storyFlags.get(flag) !== val)) continue;
 
+      if (
+        trigger.requiredAnyFlags &&
+        !trigger.requiredAnyFlags.some((flag) => this.storyFlags.get(flag) === true)
+      ) {
+        continue;
+      }
+
       // Trigger matched
-      this.storyFlags.set(`triggered_${trigger.id}`, true);
-      this.autoSave();
       this.startDialogue(chapter1Dialogue as DialogueData, trigger.dialogueNodeId);
       return; // Only trigger one at a time
     }
@@ -1292,16 +1594,24 @@ export class OverworldScene extends Scene {
         if (flags.get('met_baizhi') === true && flags.get('met_xuetuan') !== true) return 'meet_xuetuan_talk';
         break;
       case 'merchant':
-        if (this.storyFlags.get('chapter1_complete') === true) return 'ch2_yunlai_merchant';
+        if (this.storyFlags.get('chapter1_complete') === true) {
+          return this.storyFlags.get('ch2_merchant_met') === true
+            ? 'ch2_merchant_repeat'
+            : 'ch2_yunlai_merchant';
+        }
         break;
       case 'moyan_library':
-        if (this.storyFlags.get('chapter1_complete') === true) return 'ch2_library_arrival';
+        if (this.storyFlags.get('chapter1_complete') === true) {
+          return this.storyFlags.get('knows_master_truth') === true
+            ? 'ch2_library_repeat'
+            : 'ch2_library_arrival';
+        }
         break;
       case 'li_shixiong':
         if (flags.get('met_xuetuan') === true && flags.get('checked_missing_disciple') !== true) return 'disciple_missing';
         break;
       case 'xiaohan_deep':
-        if (flags.get('investigating_hongxiao') === true && flags.get('xiaohan_choice_made') !== true) return 'xiaohan_practicing';
+        if (flags.get('dantang_choice_made') === true && flags.get('xiaohan_choice_made') !== true) return 'xiaohan_practicing';
         break;
     }
     return null;
@@ -1350,6 +1660,40 @@ export class OverworldScene extends Scene {
   }
 
   private applyBattleResult(data: NonNullable<SceneTransitionData['battleResult']>): void {
+    // Consumables used during battle were still present in the pre-battle
+    // autosave (restored above); deduct them now.
+    for (const used of data.itemsUsed ?? []) {
+      if (used.quantity > 0) this.inventorySystem.removeItem(used.itemId, used.quantity);
+    }
+
+    if (typeof data.playerHp === 'number' && Number.isFinite(data.playerHp)) {
+      this.profile.hp = Math.max(1, Math.min(this.profile.maxHp, Math.round(data.playerHp)));
+    }
+    if (typeof data.playerMp === 'number' && Number.isFinite(data.playerMp)) {
+      this.profile.mp = Math.max(0, Math.min(this.profile.maxMp, Math.round(data.playerMp)));
+    }
+
+    if (data.result === 'victory') {
+      const exp = data.rewards?.exp ?? 0;
+      if (exp > 0) {
+        const gain = gainExperience(this.profile, exp);
+        this.pushMessage(`战斗胜利，获得 ${exp} 点经验`);
+        if (gain.levelsGained > 0) {
+          this.profile.hp = this.profile.maxHp;
+          this.profile.mp = this.profile.maxMp;
+          this.pushMessage(`修为精进！等级提升至 Lv.${this.profile.level}`);
+        }
+      }
+      this.grantBattleDrops(data);
+    } else if (data.result === 'defeat') {
+      // A story defeat keeps the story moving; the player wakes up badly hurt.
+      this.profile.hp = Math.max(1, Math.round(this.profile.maxHp * 0.35));
+      this.profile.mp = Math.max(this.profile.mp, Math.round(this.profile.maxMp * 0.5));
+      this.pushMessage('你败下阵来，调息片刻后重新振作。');
+    } else if (data.result === 'fled') {
+      this.pushMessage('成功脱离战斗。');
+    }
+
     if (data.battleGroupId === 'ch1_boss_xiaohan_clone') {
       if (data.result === 'victory') {
         this.storyFlags.set('boss_won', true);
@@ -1359,7 +1703,6 @@ export class OverworldScene extends Scene {
       this.storyFlags.set('boss_done', true);
       // 战后剧情由 loadMap 内的 checkStoryTriggers（c1_housing_ending）在玩家回到弟子居所时触发
     }
-    this.grantBattleDrops(data);
   }
 
   /** 战斗胜利掉落入库：物品数据中不存在的 id 跳过并警告（物品数据由同事补齐中） */
@@ -1373,6 +1716,12 @@ export class OverworldScene extends Scene {
         continue;
       }
       const result = this.inventorySystem.addItem(drop.itemId, drop.quantity);
+      const added = Math.max(0, result.added);
+      if (added > 0) {
+        this.storyItemsCollected.add(drop.itemId);
+        const data = this.inventorySystem.getItemData(drop.itemId);
+        this.pushMessage(`获得 ${data?.name ?? drop.itemId} x${added}`);
+      }
       if (result.remaining > 0) {
         console.warn(`[OverworldScene] 背包空间不足，"${drop.itemId}" x${result.remaining} 未能入库`);
       }
@@ -1393,6 +1742,26 @@ export class OverworldScene extends Scene {
         const affEff = eff as unknown as { npcId: string; delta: number };
         const current = this.storyAffinity.get(affEff.npcId) ?? 0;
         this.storyAffinity.set(affEff.npcId, current + affEff.delta);
+        if (affEff.delta > 0) {
+          this.storyCharactersHelped.add(affEff.npcId);
+          // Only a meaningful positive bond (>= +5) counts as having helped
+          // that character for hidden-ending conditions. A polite greeting
+          // (+3 with Xiao Han) is not enough — the player must choose to
+          // understand him during the forbidden-practice confrontation.
+          if (affEff.delta >= 5) {
+            const aliases: Record<string, string[]> = {
+              xiaohan: ['brother'],
+              yunshen: ['elder'],
+              hongxiao: ['sister'],
+              moyan: ['scholar'],
+              baizhi: ['junior'],
+              xuetuan: ['snow'],
+            };
+            for (const alias of aliases[affEff.npcId] ?? []) {
+              this.storyCharactersHelped.add(alias);
+            }
+          }
+        }
         this.dialogueSystem?.updateContext({ affinity: Object.fromEntries(this.storyAffinity) });
         break;
       }
@@ -1402,21 +1771,33 @@ export class OverworldScene extends Scene {
         break;
       }
       case 'change_sword_heart': {
-        this.storySwordHeart += (eff as unknown as { delta: number }).delta;
+        this.storySwordHeart = Math.max(
+          0,
+          Math.min(100, this.storySwordHeart + (eff as unknown as { delta: number }).delta)
+        );
+        this.profile.swordHeart = this.storySwordHeart;
         this.dialogueSystem?.updateContext({ swordHeart: this.storySwordHeart });
         break;
       }
       case 'add_item': {
         const addEff = eff as unknown as { itemId: string; quantity: number };
-        this.inventorySystem.addItem(addEff.itemId, addEff.quantity);
+        const result = this.inventorySystem.addItem(addEff.itemId, addEff.quantity);
+        if (result.added > 0) {
+          this.storyItemsCollected.add(addEff.itemId);
+          const data = this.inventorySystem.getItemData(addEff.itemId);
+          this.pushMessage(`获得 ${data?.name ?? addEff.itemId} x${result.added}`);
+        }
+        this.dialogueSystem?.updateContext({ inventory: this.getInventoryCounts() });
         break;
       }
       case 'remove_item': {
         const remEff = eff as unknown as { itemId: string; quantity: number };
         this.inventorySystem.removeItem(remEff.itemId, remEff.quantity);
+        this.dialogueSystem?.updateContext({ inventory: this.getInventoryCounts() });
         break;
       }
     }
+    this.syncQuestProgress();
     this.refreshAreaUnlocks();
     this.autoSave();
   };
@@ -1434,26 +1815,45 @@ export class OverworldScene extends Scene {
   }
 
   private startDemoBattle(): void {
-    this.startEncounter('demo_mixed');
+    // The B button / touch "战斗" button starts a friendly training encounter
+    // against a single wood spirit; tuned so a fresh Lv.1 player can win.
+    this.startEncounter('demo_forest');
+  }
+
+  /**
+   * Touch E button and the full-screen advance zone overlap on phones; debounce
+   * so one tap never skips typewriter and immediately selects an option too.
+   */
+  private advanceDialogueFromTouch(): void {
+    if (!this.dialoguePanel?.isVisible()) return;
+    const now = Date.now();
+    if (now - this.lastTouchDialogueActionAt < 160) return;
+    this.lastTouchDialogueActionAt = now;
+    this.dialoguePanel.handleInputTouch();
   }
 
   private startEncounter(battleGroupId: string): void {
     if (this.isTransitioning) return;
     this.isTransitioning = true;
+    this.encounterCooldownUntil = Date.now() + 8000;
+    this.autoSave();
 
-    const playerStats: PlayerBattleStats = {
-      id: 'player',
-      name: '主角',
-      level: 5,
-      maxHp: 100,
-      maxMp: 50,
-      attack: 20,
-      defense: 10,
-      speed: 100,
-      element: 'metal',
-      skills: ['slash_metal', 'heal_spring', 'flame_burst'],
-      color: 0x4a90d9,
-    };
+    const playerStats: PlayerBattleStats = buildBattleStats(
+      this.profile,
+      this.equipmentSystem.getTotalStatBonus()
+    );
+    const battleItems = this.inventorySystem
+      .getItemsByCategory('consumable')
+      .map(({ itemId, quantity }) => {
+        const data = this.inventorySystem.getItemData(itemId);
+        return {
+          itemId,
+          name: data?.name ?? itemId,
+          description: data?.description ?? '',
+          quantity,
+          effect: data?.effect,
+        };
+      });
 
     this.cameras.main.fadeOut(300, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
@@ -1461,100 +1861,23 @@ export class OverworldScene extends Scene {
         battleGroupId,
         playerStats,
         returnScene: 'OverworldScene',
+        battleItems,
       });
     });
   }
 
   private showDialogue(speaker: string, text: string): void {
-    if (this.isDialogueOpen) return;
-    this.isDialogueOpen = true;
-
-    const width = this.cameras.main.width;
-    const height = this.cameras.main.height;
-    const zoom = this.cameras.main.zoom;
-    const toWorld = (sx: number) => Math.round(this.cameras.main.centerX + (sx - this.cameras.main.centerX) / zoom);
-    const toWorldY = (sy: number) => Math.round(this.cameras.main.centerY + (sy - this.cameras.main.centerY) / zoom);
-    const sz = (v: number) => v / zoom;
-
-    const panelMargin = Math.max(2, Math.round(height * 0.015));
-    const panelH = Math.max(80, Math.round(height * 0.40));
-    const panelW = width - panelMargin * 2;
-    const panelX = panelMargin;
-    const panelY = height - panelH - panelMargin; // always at bottom of screen
-
-    // Background with border — always visible
-    const bg = this.add.rectangle(
-      toWorld(panelX + panelW / 2),
-      toWorldY(panelY + panelH / 2),
-      sz(panelW),
-      sz(panelH),
-      0x1a1a2e,
-      0.95
-    );
-    bg.setStrokeStyle(sz(1), 0x4a4a6a);
-    bg.setName('dialogue-ui');
-    bg.setScrollFactor(0);
-    bg.setDepth(100);
-
-    const nameFontSize = Math.max(10, Math.round(height * 0.038));
-    const bodyFontSize = Math.max(9, Math.round(height * 0.034));
-    const innerPad = Math.max(4, Math.round(panelH * 0.04));
-    const gapNameBody = Math.max(3, Math.round(panelH * 0.03));
-
-    const nameY = panelY + innerPad;
-    const bodyY = nameY + nameFontSize + gapNameBody;
-    const textBlockW = sz(panelW - innerPad * 2);
-
-    // Adaptive font sizing: shrink until all text fits in available height
-    const availableTextH = panelY + panelH - bodyY - innerPad;
-    let bestFont = bodyFontSize;
-    for (let trySize = bodyFontSize; trySize >= 7; trySize--) {
-      const tmp = this.add.text(0, 0, text, uiTextStyle({
-        fontSize: trySize + 'px',
-        color: '#eeeeee',
-        fixedWidth: textBlockW,
-        wordWrap: { width: textBlockW, useAdvancedWrap: true },
-        lineSpacing: Math.max(2, Math.round(trySize * 0.3)),
-        padding: { x: 0, y: 0 },
-      }));
-      const neededH = tmp.height * zoom;
-      tmp.destroy();
-      if (neededH <= availableTextH || trySize === 7) {
-        bestFont = trySize;
-        break;
-      }
-    }
-
-    const nameText = this.add.text(toWorld(panelX + innerPad), toWorldY(nameY), speaker, uiTextStyle({
-      fontSize: nameFontSize + 'px',
-      color: '#ffff00',
-      padding: { x: 0, y: 0 },
-    }));
-    nameText.setName('dialogue-ui');
-    nameText.setScrollFactor(0);
-    nameText.setDepth(101);
-
-    const dialogueText = this.add.text(toWorld(panelX + innerPad), toWorldY(bodyY), text, uiTextStyle({
-      fontSize: bestFont + 'px',
-      color: '#eeeeee',
-      fixedWidth: textBlockW,
-      wordWrap: { width: textBlockW, useAdvancedWrap: true },
-      lineSpacing: Math.max(2, Math.round(bestFont * 0.3)),
-      padding: { x: 0, y: 0 },
-    }));
-    dialogueText.setName('dialogue-ui');
-    dialogueText.setScrollFactor(0);
-    dialogueText.setDepth(101);
-
-    const closeHint = this.add.text(toWorld(width - innerPad), toWorldY(panelY + panelH - innerPad), '按 E 关闭', uiTextStyle({
-      fontSize: Math.max(8, Math.round(height * 0.030)) + 'px',
-      color: '#aaaaaa',
-    }));
-    closeHint.setOrigin(1, 1);
-    closeHint.setName('dialogue-ui');
-    closeHint.setScrollFactor(0);
-    closeHint.setDepth(101);
-
-    this.physics.pause();
+    // Route ambient NPC lines through the same screen-space DialoguePanel as
+    // story dialogues so every conversation shares one reliable layout and
+    // input model.
+    const data: DialogueData = {
+      id: 'ambient',
+      title: '',
+      startNodeId: 'line',
+      nodes: {
+        line: { id: 'line', speaker, text, options: [] },
+      },
+    };
+    this.startDialogue(data, 'line');
   }
 }

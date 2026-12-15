@@ -219,28 +219,10 @@ export class MapLoader {
           marker.setName('teleport-visual-' + vzKey);
           visuals.push(marker);
         }
-      } else if (obj.type === 'interactable') {
-        // NPC interaction zones - use subtle indicator sprite if available
-        const rect = this.scene.add.rectangle(
-          obj.x + obj.w / 2,
-          obj.y + obj.h / 2,
-          obj.w,
-          obj.h,
-          0x00aaff,
-          0.15
-        );
-        rect.setDepth(0.5);
-        rect.setName('map-object');
-        visuals.push(rect);
-      } else {
-        let color = 0xffff00;
-        if (obj.type === 'encounter') color = 0xff0000;
-
-        const rect = this.scene.add.rectangle(obj.x + obj.w / 2, obj.y + obj.h / 2, obj.w, obj.h, color, 0.3);
-        rect.setDepth(0.5);
-        rect.setName('map-object');
-        visuals.push(rect);
       }
+      // NPC interaction zones, encounters and story triggers get no debug
+      // rectangles: their feedback is the NPC "按 E 对话" prompt, visible
+      // enemies / encounters, and cinematic dialogue respectively.
     }
     return visuals;
   }

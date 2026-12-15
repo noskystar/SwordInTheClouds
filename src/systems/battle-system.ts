@@ -56,6 +56,10 @@ export interface PlayerBattleStats {
   level: number;
   maxHp: number;
   maxMp: number;
+  /** Current HP carried over from the overworld (defaults to maxHp). */
+  hp?: number;
+  /** Current MP carried over from the overworld (defaults to maxMp). */
+  mp?: number;
   attack: number;
   defense: number;
   speed: number;
@@ -106,8 +110,8 @@ export class BattleSystem {
 
     const playerEntity: BattleEntity = {
       ...player,
-      hp: player.maxHp,
-      mp: player.maxMp,
+      hp: Math.max(1, Math.min(player.maxHp, player.hp ?? player.maxHp)),
+      mp: Math.max(0, Math.min(player.maxMp, player.mp ?? player.maxMp)),
       isPlayer: true,
       atbGauge: 0,
       isAlive: true,

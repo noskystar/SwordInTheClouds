@@ -19,24 +19,24 @@
           "x": 0,
           "y": 0,
           "w": 50,
-          "h": 3
+          "h": 1
         },
         {
           "x": 0,
-          "y": 27,
+          "y": 29,
           "w": 50,
-          "h": 3
+          "h": 1
         },
         {
           "x": 0,
           "y": 0,
-          "w": 3,
+          "w": 1,
           "h": 30
         },
         {
-          "x": 47,
+          "x": 49,
           "y": 0,
-          "w": 3,
+          "w": 1,
           "h": 30
         },
         {
@@ -65,13 +65,13 @@
         {
           "id": "bm_to_disciples_housing",
           "type": "teleport",
-          "x": 32,
+          "x": 48,
           "y": 272,
           "w": 48,
-          "h": 16,
+          "h": 24,
           "target": "disciples_housing",
-          "targetX": 160,
-          "targetY": 32
+          "targetX": 200,
+          "targetY": 56
         },
         {
           "id": "encounter_zone_1",

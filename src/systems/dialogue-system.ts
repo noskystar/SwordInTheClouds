@@ -245,6 +245,9 @@ export class DialogueSystem {
       case 'teleport':
         this.emit('teleport', { scene: effect.scene, x: effect.x, y: effect.y });
         break;
+      case 'trigger_ending':
+        this.emit('trigger_ending', { route: effect.route });
+        break;
       case 'unlock_skill':
         this.emit('effect:unlock_skill', { effect });
         break;

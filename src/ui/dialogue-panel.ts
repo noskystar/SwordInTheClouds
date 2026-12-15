@@ -1,21 +1,26 @@
 import { Scene } from 'phaser';
 import type { DialogueNode, DialogueOption } from '../types/dialogue';
-import { uiTextStyle } from './text-style';
+import { pinToScreen, uiTextStyle } from './text-style';
+import { SettingsSystem } from '../systems/settings-system';
 
 type SelectCallback = (optionIndex: number) => void;
 type CloseCallback = () => void;
 
-const PANEL_MARGIN_RATIO = 0.015;
-const PANEL_HEIGHT_RATIO = 0.24;
-const PANEL_WIDTH_RATIO = 0.84;
-const PANEL_MAX_HEIGHT = 100;
-const PANEL_MAX_WIDTH = 540;
-const NAME_FONT_RATIO = 0.030;
-const BODY_FONT_RATIO = 0.036;
-const OPTION_FONT_RATIO = 0.036;
-const HINT_FONT_RATIO = 0.030;
-const OPTION_LINE_RATIO = 0.038;
-const PORTRAIT_SIZE = 48; // dialogue portrait display size in screen pixels
+const PANEL_MARGIN_X = 20;
+const PANEL_MARGIN_BOTTOM = 8;
+const PANEL_MAX_WIDTH = 600;
+const PANEL_MAX_HEIGHT = 220;
+const PANEL_MIN_HEIGHT = 92;
+const PANEL_PADDING = 12;
+const PORTRAIT_SIZE = 48;
+const PORTRAIT_GAP = 10;
+
+const NAME_FONT_SIZE = 13;
+const BODY_FONT_SIZE = 14;
+const OPTION_FONT_SIZE = 13;
+const HINT_FONT_SIZE = 10;
+const BODY_LINE_SPACING = 4;
+const OPTION_SLOT_HEIGHT = 26;
 
 const SPEAKER_TO_PORTRAIT: Record<string, string> = {
   '主角': 'player_portrait',
@@ -32,19 +37,43 @@ const SPEAKER_TO_PORTRAIT: Record<string, string> = {
   '镇民': 'npc_disciple_portrait',
 };
 
+interface DialogueLayout {
+  panelX: number;
+  panelY: number;
+  panelW: number;
+  panelH: number;
+  bodyX: number;
+  bodyY: number;
+  bodyWidth: number;
+  optionStartY: number;
+  hintY: number;
+  hasPortrait: boolean;
+  portraitX: number;
+  portraitY: number;
+}
+
+/**
+ * Screen-space dialogue renderer.
+ *
+ * The overworld camera is zoomed 2x, so every element is laid out in normal
+ * 640x360 screen coordinates and the root container is pinned with
+ * pinToScreen(). This keeps the panel glued to the bottom of the viewport at
+ * all times (including the very first dialogue, before the camera has settled)
+ * and prevents the body text/panel from drifting off-screen.
+ */
 export class DialoguePanel {
   private scene: Scene;
   private container!: Phaser.GameObjects.Container;
-  private bg!: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Image;
+  private bg!: Phaser.GameObjects.Rectangle;
+  private accent!: Phaser.GameObjects.Rectangle;
   private nameText!: Phaser.GameObjects.Text;
   private bodyText!: Phaser.GameObjects.Text;
   private optionTexts: Phaser.GameObjects.Text[] = [];
   private cursor?: Phaser.GameObjects.Text;
   private continueHint!: Phaser.GameObjects.Text;
   private portrait!: Phaser.GameObjects.Image;
+  private portraitFrame!: Phaser.GameObjects.Rectangle;
   private currentSpeaker = '';
-  // Hidden reusable text object for measuring wrapped text height (avoids
-  // creating/destroying a Text object per font-size probe)
   private measureText!: Phaser.GameObjects.Text;
 
   private fullText = '';
@@ -63,22 +92,24 @@ export class DialoguePanel {
   private onSelect?: SelectCallback;
   private onClose?: CloseCallback;
 
-  // Keys
   private upKey!: Phaser.Input.Keyboard.Key;
   private downKey!: Phaser.Input.Keyboard.Key;
   private confirmKey!: Phaser.Input.Keyboard.Key;
   private eKey!: Phaser.Input.Keyboard.Key;
 
-  // Adaptive layout state (recomputed per dialogue)
-  private layout = {
-    panelScreenX: 0,
-    panelScreenY: 0,
-    panelScreenW: 0,
-    panelScreenH: 0,
-    innerPad: 0,
-    bodyScreenY: 0,
-    optionStartScreenY: 0,
-    hintScreenY: 0,
+  private layout: DialogueLayout = {
+    panelX: 0,
+    panelY: 0,
+    panelW: 0,
+    panelH: 0,
+    bodyX: 0,
+    bodyY: 0,
+    bodyWidth: 0,
+    optionStartY: 0,
+    hintY: 0,
+    hasPortrait: false,
+    portraitX: 0,
+    portraitY: 0,
   };
 
   constructor(scene: Scene) {
@@ -101,146 +132,146 @@ export class DialoguePanel {
     this.selectedIndex = 0;
     this.currentSpeaker = node.speaker;
 
-    // Update portrait before layout so text can offset
     this.updatePortrait();
-
-    // Compute adaptive layout based on content
     this.computeAndApplyLayout(node.text, options);
 
     this.nameText.setText(node.speaker);
     this.bodyText.setText('');
     this.continueHint.setVisible(false);
 
-    // Show container
     this.container.setVisible(true);
     this.container.setAlpha(1);
 
-    // Start typewriter effect (defensively clear any previous timer first)
     this.typingTimer?.destroy();
     this.isTyping = true;
+    const textSpeed = Math.max(0, Math.min(2, Math.round(new SettingsSystem().get('textSpeed'))));
+    const charDelay = [55, 32, 18][textSpeed];
     this.typingTimer = this.scene.time.addEvent({
-      delay: 30,
+      delay: charDelay,
       callback: () => this.typeNextChar(),
-      repeat: this.fullText.length - 1,
+      repeat: Math.max(0, this.fullText.length - 1),
     });
+    // Empty text should not leave the panel in a typing state.
+    if (this.fullText.length === 0) {
+      this.finishTyping();
+    }
   }
 
   private computeAndApplyLayout(text: string, options: DialogueOption[]): void {
     const width = this.scene.cameras.main.width;
     const height = this.scene.cameras.main.height;
-    const zoom = this.scene.cameras.main.zoom;
-    const sz = (v: number) => v / zoom;
 
-    const panelMargin = Math.max(2, Math.round(height * PANEL_MARGIN_RATIO));
-    const panelHRaw = Math.round(height * PANEL_HEIGHT_RATIO);
-    const panelWRaw = Math.round(width * PANEL_WIDTH_RATIO);
-    const panelH = Math.min(panelHRaw, PANEL_MAX_HEIGHT);
-    const panelW = Math.min(panelWRaw, PANEL_MAX_WIDTH);
+    const panelW = Math.min(PANEL_MAX_WIDTH, width - PANEL_MARGIN_X * 2);
     const panelX = Math.round((width - panelW) / 2);
-    const refH = panelH;
-    const innerPad = Math.max(4, Math.round(refH * 0.04));
-    const gapNameBody = Math.max(3, Math.round(refH * 0.03));
-    const gapBodyOptions = Math.max(6, Math.round(refH * 0.06));
-    const bottomPad = Math.max(4, Math.round(refH * 0.05));
-
-    const maxH = panelH;
-    const minH = Math.round(height * 0.18);
-
-    const nameFontSize = Math.max(10, Math.round(height * NAME_FONT_RATIO));
-    const bodyFontSize = Math.max(9, Math.round(height * BODY_FONT_RATIO));
-    const optionLineHeight = Math.max(12, Math.round(height * OPTION_LINE_RATIO));
-    const hintFontSize = Math.max(8, Math.round(height * HINT_FONT_RATIO));
-
-    const optionAreaH = options.length > 0
-      ? options.length * optionLineHeight + bottomPad
-      : hintFontSize + Math.round(refH * 0.03) + bottomPad;
-
-    // Portrait offset: if a portrait is shown, shift text to the right
     const hasPortrait = this.hasPortrait();
-    const portraitOffset = hasPortrait ? PORTRAIT_SIZE + innerPad : 0;
+    const portraitOffset = hasPortrait ? PORTRAIT_SIZE + PORTRAIT_GAP : 0;
+    const bodyWidth = panelW - PANEL_PADDING * 2 - portraitOffset;
+    const optionAreaH =
+      options.length > 0 ? options.length * OPTION_SLOT_HEIGHT + 4 : HINT_FONT_SIZE + 12;
+    const maxTextH = PANEL_MAX_HEIGHT - PANEL_PADDING * 2 - NAME_FONT_SIZE - 4 - 8 - optionAreaH;
 
-    // Max text height if panel were fully expanded
-    const maxTextH = maxH - innerPad - nameFontSize - gapNameBody - gapBodyOptions - optionAreaH;
-
-    // Try shrinking font until text fits inside maxTextH
-    const textBlockW = sz(panelW - innerPad * 2 - portraitOffset);
-    let bestFont = bodyFontSize;
-    let bestTextH = 0;
-
-    for (let trySize = bodyFontSize; trySize >= 7; trySize--) {
-      this.measureText.setStyle(uiTextStyle({
-        fontSize: trySize + 'px',
-        color: '#eeeeee',
-        fixedWidth: textBlockW,
-        wordWrap: { width: textBlockW, useAdvancedWrap: true },
-        lineSpacing: Math.max(2, Math.round(trySize * 0.3)),
-        padding: { x: 0, y: 0 },
-      }));
+    let bestFont = BODY_FONT_SIZE;
+    let textHeight = 0;
+    for (let size = BODY_FONT_SIZE; size >= 9; size--) {
+      this.measureText.setStyle(
+        uiTextStyle({
+          fontSize: size + 'px',
+          resolution: 1,
+          color: '#eeeeee',
+          fixedWidth: bodyWidth,
+          wordWrap: { width: bodyWidth, useAdvancedWrap: true },
+          lineSpacing: BODY_LINE_SPACING,
+          padding: { x: 0, y: 0 },
+        })
+      );
       this.measureText.setText(text);
-      const h = this.measureText.height * zoom;
-
-      if (h <= maxTextH || trySize === 7) {
-        bestFont = trySize;
-        bestTextH = h;
+      const h = this.measureText.height;
+      if (h <= maxTextH || size === 9) {
+        bestFont = size;
+        textHeight = h;
         break;
       }
     }
 
-    // Apply the chosen font size to bodyText
-    this.bodyText.setStyle(uiTextStyle({
-      fontSize: bestFont + 'px',
-      color: '#eeeeee',
-      fixedWidth: textBlockW,
-      wordWrap: { width: textBlockW, useAdvancedWrap: true },
-      lineSpacing: Math.max(2, Math.round(bestFont * 0.3)),
-      padding: { x: 0, y: 0 },
-    }));
+    this.bodyText.setStyle(
+      uiTextStyle({
+        fontSize: bestFont + 'px',
+        resolution: 1,
+        color: '#eeeeee',
+        fixedWidth: bodyWidth,
+        wordWrap: { width: bodyWidth, useAdvancedWrap: true },
+        lineSpacing: BODY_LINE_SPACING,
+        padding: { x: 0, y: 0 },
+      })
+    );
 
-    // Compute final panel height from actual text height
-    const requiredH = innerPad + nameFontSize + gapNameBody + bestTextH + gapBodyOptions + optionAreaH;
-    const finalPanelH = Math.max(minH, Math.min(requiredH, maxH));
-    const finalPanelY = height - finalPanelH - panelMargin;
+    const nameH = NAME_FONT_SIZE + 4;
+    const bodyStartOffset = PANEL_PADDING + nameH;
+    const optionsStartOffset = bodyStartOffset + textHeight + 8;
+    const requiredH = PANEL_PADDING + nameH + textHeight + 8 + optionAreaH + PANEL_PADDING;
+    const panelH = Math.round(Math.min(PANEL_MAX_HEIGHT, Math.max(PANEL_MIN_HEIGHT, requiredH)));
+    const panelY = height - panelH - PANEL_MARGIN_BOTTOM;
 
-    const nameY = finalPanelY + innerPad;
-    const bodyY = nameY + nameFontSize + gapNameBody;
-    const optionStartY = bodyY + bestTextH + gapBodyOptions;
-    const hintY = finalPanelY + finalPanelH - hintFontSize - Math.round(finalPanelH * 0.03);
+    // If content still exceeds the max height after font shrinking, keep the
+    // panel at max height and clip the text with a crop rather than spilling
+    // below the viewport.
+    const maxBodyBottom = panelY + panelH - PANEL_PADDING - optionAreaH - 4;
+    this.bodyText.setCrop(0, 0, bodyWidth, Math.max(0, maxBodyBottom - (panelY + bodyStartOffset)));
+
+    const bodyX = panelX + PANEL_PADDING + portraitOffset;
+    const bodyY = panelY + bodyStartOffset;
+    const optionStartY = Math.min(panelY + optionsStartOffset, panelY + panelH - PANEL_PADDING - optionAreaH + 4);
+    const hintY = panelY + panelH - PANEL_PADDING - HINT_FONT_SIZE;
 
     this.layout = {
-      panelScreenX: panelX,
-      panelScreenY: finalPanelY,
-      panelScreenW: panelW,
-      panelScreenH: finalPanelH,
-      innerPad,
-      bodyScreenY: bodyY,
-      optionStartScreenY: optionStartY,
-      hintScreenY: hintY,
+      panelX,
+      panelY,
+      panelW,
+      panelH,
+      bodyX,
+      bodyY,
+      bodyWidth,
+      optionStartY,
+      hintY,
+      hasPortrait,
+      portraitX: panelX + PANEL_PADDING + PORTRAIT_SIZE / 2,
+      portraitY: panelY + PANEL_PADDING + nameH + Math.max(PORTRAIT_SIZE, textHeight) / 2,
     };
 
-    const camera = this.scene.cameras.main;
-    const toWorldX = (sx: number) => Math.round(camera.centerX + (sx - camera.centerX) / zoom);
-    const toWorldY = (sy: number) => Math.round(camera.centerY + (sy - camera.centerY) / zoom);
+    this.pinRoot();
+    this.bg.setPosition(panelX + panelW / 2, panelY + panelH / 2);
+    this.bg.setSize(panelW, panelH);
+    this.accent.setPosition(panelX + PANEL_PADDING, panelY + 3);
+    this.accent.setSize(panelW - PANEL_PADDING * 2, 2);
 
-    this.bg.setPosition(toWorldX(panelX + panelW / 2), toWorldY(finalPanelY + finalPanelH / 2));
-    if (this.bg instanceof Phaser.GameObjects.Rectangle) {
-      this.bg.setSize(sz(panelW), sz(finalPanelH));
-    } else {
-      this.bg.setDisplaySize(sz(panelW), sz(finalPanelH));
-    }
-
-    // Position portrait on the left, vertically centered in the text area
     if (hasPortrait) {
-      const portraitCenterX = panelX + innerPad + PORTRAIT_SIZE / 2;
-      const portraitCenterY = nameY + (finalPanelH - innerPad * 2 - hintFontSize) / 2;
-      this.portrait.setPosition(toWorldX(portraitCenterX), toWorldY(portraitCenterY));
+      this.portraitFrame.setVisible(true);
+      this.portraitFrame.setPosition(this.layout.portraitX, this.layout.portraitY);
+      this.portrait.setVisible(true);
+      this.portrait.setPosition(this.layout.portraitX, this.layout.portraitY);
+    } else {
+      this.portraitFrame.setVisible(false);
+      this.portrait.setVisible(false);
     }
 
-    this.nameText.setPosition(toWorldX(panelX + innerPad + portraitOffset), toWorldY(nameY));
-    this.bodyText.setPosition(toWorldX(panelX + innerPad + portraitOffset), toWorldY(bodyY));
-    this.continueHint.setPosition(toWorldX(panelX + panelW - innerPad), toWorldY(hintY));
+    this.nameText.setPosition(bodyX, panelY + PANEL_PADDING);
+    this.bodyText.setPosition(bodyX, bodyY);
+    this.continueHint.setPosition(panelX + panelW - PANEL_PADDING, hintY);
+  }
 
-    // Remove any previous crop since text now fits
-    this.bodyText.setCrop();
+  private pinRoot(): void {
+    // Container children use plain screen coordinates; pinToScreen maps the
+    // container origin (0,0) to screen (0,0) and counter-scales camera zoom.
+    pinToScreen(this.scene, this.container, 0, 0);
+  }
+
+  /**
+   * Re-apply the camera-zoom compensation. Story triggers can open a dialogue
+   * inside OverworldScene.create() before setupCamera() switches the zoom to 2;
+   * the scene calls this again as soon as the camera is configured.
+   */
+  repin(): void {
+    this.pinRoot();
   }
 
   isVisible(): boolean {
@@ -249,126 +280,74 @@ export class DialoguePanel {
 
   destroy(): void {
     this.typingTimer?.destroy();
-    // NOTE: the keyboard Keys are shared with the owning scene via addKey()
-    // (addKey returns the same Key instance per key code). Destroying them
-    // here would strip the scene's own key listeners and leave a dead Key
-    // object inside the scene's KeyboardPlugin, so we must NOT destroy them.
-    // The scene's KeyboardPlugin cleans up all keys on scene shutdown.
     this.measureText.destroy();
     this.container.destroy();
   }
 
   private createElements(): void {
-    const width = this.scene.cameras.main.width;
-    const height = this.scene.cameras.main.height;
-
     this.container = this.scene.add.container(0, 0);
     this.container.setName('dialogue-panel');
+    this.container.setDepth(200);
 
-    // Fixed ribbon sizing based on screen dimensions
-    const panelMargin = Math.max(2, Math.round(height * PANEL_MARGIN_RATIO));
-    const panelHRaw = Math.round(height * PANEL_HEIGHT_RATIO);
-    const panelWRaw = Math.round(width * PANEL_WIDTH_RATIO);
-    const panelH = Math.min(panelHRaw, PANEL_MAX_HEIGHT);
-    const panelW = Math.min(panelWRaw, PANEL_MAX_WIDTH);
-    const panelX = Math.round((width - panelW) / 2);
-    const panelY = height - panelH - panelMargin;
+    this.bg = this.scene.add.rectangle(320, 300, 600, 100, 0x0b1020, 0.95);
+    this.bg.setStrokeStyle(2, 0xc9a45c, 0.9);
+    this.bg.setOrigin(0.5);
 
-    // Camera zoom compensation for fixed UI elements
-    // zoom is anchored at camera center, so screen→world mapping is:
-    //   world = center + (screen - center) / zoom
-    const camera = this.scene.cameras.main;
-    const zoom = camera.zoom;
-    const toWorldX = (screenX: number) => Math.round(camera.centerX + (screenX - camera.centerX) / zoom);
-    const toWorldY = (screenY: number) => Math.round(camera.centerY + (screenY - camera.centerY) / zoom);
-    const sz = (v: number) => v / zoom;
+    this.accent = this.scene.add.rectangle(32, 233, 576, 2, 0xc9a45c, 0.6);
+    this.accent.setOrigin(0, 0);
 
-    const nameFontSize = Math.max(10, Math.round(height * NAME_FONT_RATIO));
-    const bodyFontSize = Math.max(9, Math.round(height * BODY_FONT_RATIO));
-    const hintFontSize = Math.max(8, Math.round(height * HINT_FONT_RATIO));
-    const innerPad = Math.max(4, Math.round(panelH * 0.04));
-    const gapNameBody = Math.max(3, Math.round(panelH * 0.03));
-    const lineSpacing = Math.max(3, Math.round(bodyFontSize * 0.35));
-
-    // Background
-    if (this.scene.textures.exists('ui_dialogue_bg')) {
-      this.bg = this.scene.add.image(toWorldX(panelX + panelW / 2), toWorldY(panelY + panelH / 2), 'ui_dialogue_bg');
-      this.bg.setDisplaySize(sz(panelW), sz(panelH));
-      this.bg.setOrigin(0.5);
-    } else {
-      this.bg = this.scene.add.rectangle(toWorldX(panelX + panelW / 2), toWorldY(panelY + panelH / 2), sz(panelW), sz(panelH), 0x1a1a2e, 0.95);
-      this.bg.setStrokeStyle(sz(1), 0x4a4a6a);
-    }
-
-    // Speaker name
-    const nameY = panelY + innerPad;
-    this.nameText = this.scene.add.text(toWorldX(panelX + innerPad), toWorldY(nameY), '', uiTextStyle({
-      fontSize: nameFontSize + 'px',
-      color: '#ffff00',
+    this.nameText = this.scene.add.text(32, 240, '', uiTextStyle({
+      fontSize: NAME_FONT_SIZE + 'px',
+      resolution: 1,
+      color: '#ffe08a',
       padding: { x: 0, y: 0 },
+      fontStyle: 'bold',
     }));
 
-    // Body text - word wrap with fixed width; height grows with content
-    const bodyY = nameY + nameFontSize + gapNameBody;
-    const textBlockW = sz(panelW - innerPad * 2);
-    this.bodyText = this.scene.add.text(toWorldX(panelX + innerPad), toWorldY(bodyY), '', uiTextStyle({
-      fontSize: bodyFontSize + 'px',
+    this.bodyText = this.scene.add.text(32, 260, '', uiTextStyle({
+      fontSize: BODY_FONT_SIZE + 'px',
+      resolution: 1,
       color: '#eeeeee',
-      fixedWidth: textBlockW,
-      wordWrap: { width: textBlockW, useAdvancedWrap: true },
-      lineSpacing,
+      wordWrap: { width: 560, useAdvancedWrap: true },
+      lineSpacing: BODY_LINE_SPACING,
       padding: { x: 0, y: 0 },
     }));
 
-    // Continue hint (positioned to stay inside panel bounds)
-    const hintY = panelY + panelH - hintFontSize - Math.round(panelH * 0.03);
-    this.continueHint = this.scene.add.text(toWorldX(panelX + panelW - innerPad), toWorldY(hintY), '▶ E/空格继续', uiTextStyle({
-      fontSize: hintFontSize + 'px',
-      color: '#888888',
+    this.continueHint = this.scene.add.text(608, 340, '▶ E / 空格 继续', uiTextStyle({
+      fontSize: HINT_FONT_SIZE + 'px',
+      resolution: 1,
+      color: '#9aa7bd',
       padding: { y: 1 },
     }));
     this.continueHint.setOrigin(1, 0);
     this.continueHint.setVisible(false);
 
-    // Portrait (speaker avatar) — created hidden, shown per-dialogue
+    this.portraitFrame = this.scene.add.rectangle(0, 0, PORTRAIT_SIZE + 4, PORTRAIT_SIZE + 4, 0x1a2338, 1);
+    this.portraitFrame.setStrokeStyle(1, 0xc9a45c, 0.8);
+    this.portraitFrame.setVisible(false);
+
     this.portrait = this.scene.add.image(0, 0, '__DEFAULT');
-    this.portrait.setDisplaySize(sz(PORTRAIT_SIZE), sz(PORTRAIT_SIZE));
+    this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
     this.portrait.setVisible(false);
-    this.portrait.setScrollFactor(0);
     this.portrait.setName('dialogue-portrait');
 
-    this.container.add([this.bg, this.portrait, this.nameText, this.bodyText, this.continueHint]);
+    this.container.add([
+      this.bg,
+      this.accent,
+      this.portraitFrame,
+      this.portrait,
+      this.nameText,
+      this.bodyText,
+      this.continueHint,
+    ]);
 
-    // Hidden text object reused by computeAndApplyLayout() to measure wrapped
-    // text height without allocating a new Text per probe
     this.measureText = this.scene.add.text(0, 0, '', uiTextStyle({
-      fontSize: bodyFontSize + 'px',
+      fontSize: BODY_FONT_SIZE + 'px',
+      resolution: 1,
       color: '#eeeeee',
       padding: { x: 0, y: 0 },
     }));
     this.measureText.setVisible(false);
-
-    // Each element must have scrollFactor=0 to stay fixed on screen under zoom
-    this.bg.setScrollFactor(0);
-    this.portrait.setScrollFactor(0);
-    this.nameText.setScrollFactor(0);
-    this.bodyText.setScrollFactor(0);
-    this.continueHint.setScrollFactor(0);
-
-    this.container.setScrollFactor(0);
-    this.container.setDepth(100);
-
-    // Store initial layout for adaptive resizing
-    this.layout = {
-      panelScreenX: panelX,
-      panelScreenY: panelY,
-      panelScreenW: panelW,
-      panelScreenH: panelH,
-      innerPad,
-      bodyScreenY: bodyY,
-      optionStartScreenY: 0,
-      hintScreenY: hintY,
-    };
   }
 
   private setupInput(): void {
@@ -396,7 +375,6 @@ export class DialoguePanel {
     this.upWasDown = upIsDown;
     this.downWasDown = downIsDown;
 
-    // Skip typing or confirm
     if (eJustPressed || spaceJustPressed) {
       if (this.isTyping) {
         this.skipTyping();
@@ -420,17 +398,14 @@ export class DialoguePanel {
     }
   }
 
-  // Called from touch input - bypasses keyboard state entirely
   handleInputTouch(): void {
     if (!this.container.visible) return;
 
-    // Skip typing immediately
     if (this.isTyping) {
       this.skipTyping();
       return;
     }
 
-    // Advance: select option if available, otherwise close
     if (this.options.length > 0) {
       this.onSelect?.(this.selectedIndex);
     } else {
@@ -449,6 +424,7 @@ export class DialoguePanel {
 
   private skipTyping(): void {
     this.typingTimer?.destroy();
+    this.typingTimer = undefined;
     this.displayedChars = this.fullText.length;
     this.bodyText.setText(this.fullText);
     this.finishTyping();
@@ -465,69 +441,41 @@ export class DialoguePanel {
     }
   }
 
-  /** Option font size and per-option slot height, derived from current layout. */
-  private computeOptionMetrics(): { fontSize: number; slotHeight: number } {
-    const height = this.scene.cameras.main.height;
-    const fontSize = Math.max(9, Math.round(height * OPTION_FONT_RATIO));
-    const optionLineHeight = Math.max(12, Math.round(height * OPTION_LINE_RATIO));
-
-    const startY = this.layout.optionStartScreenY;
-    const bottomPad = Math.max(4, Math.round(this.layout.panelScreenH * 0.05));
-    const availableHeight = this.layout.panelScreenY + this.layout.panelScreenH - startY - bottomPad;
-    const minOptionHeight = Math.round(fontSize * 1.5);
-    const slotHeight = Math.min(
-      Math.max(optionLineHeight, minOptionHeight),
-      Math.floor(availableHeight / Math.max(this.options.length, 1)),
-    );
-    return { fontSize, slotHeight };
-  }
-
   private showOptions(): void {
-    const width = this.scene.cameras.main.width;
-    const camera = this.scene.cameras.main;
-    const zoom = camera.zoom;
-    const toWorldX = (screenX: number) => Math.round(camera.centerX + (screenX - camera.centerX) / zoom);
-    const toWorldY = (screenY: number) => Math.round(camera.centerY + (screenY - camera.centerY) / zoom);
-    const sz = (v: number) => v / zoom;
-
-    const { fontSize: optionFontSize, slotHeight: optionHeight } = this.computeOptionMetrics();
-    const startY = this.layout.optionStartScreenY;
-
-    const hasPortrait = this.hasPortrait();
-    const portraitOffset = hasPortrait ? PORTRAIT_SIZE + this.layout.innerPad : 0;
+    const { bodyX: optionX, optionStartY, panelW, panelX } = this.layout;
 
     for (let i = 0; i < this.options.length; i++) {
       const opt = this.options[i];
-
-      const cursorX = this.layout.panelScreenX + this.layout.innerPad + portraitOffset + 2;
-      const textX = cursorX + Math.round(optionFontSize * 0.6);
-      const y = startY + i * optionHeight;
+      const y = optionStartY + i * OPTION_SLOT_HEIGHT;
 
       if (i === 0) {
-        this.cursor = this.scene.add.text(toWorldX(cursorX), toWorldY(y), '▶', uiTextStyle({
-          fontSize: optionFontSize + 'px',
-          color: '#ffff00',
+        this.cursor = this.scene.add.text(optionX, y, '▶', uiTextStyle({
+          fontSize: OPTION_FONT_SIZE + 'px',
+          resolution: 1,
+          color: '#ffe08a',
           padding: { x: 0, y: 0 },
         }));
-        this.cursor.setScrollFactor(0);
         this.container.add(this.cursor);
       }
 
-      const textWidth = width - textX - this.layout.innerPad * 2;
-      const text = this.scene.add.text(toWorldX(textX), toWorldY(y), opt.text, uiTextStyle({
-        fontSize: optionFontSize + 'px',
-        color: i === 0 ? '#ffff00' : '#cccccc',
+      const textX = optionX + 16;
+      const textWidth = panelX + panelW - PANEL_PADDING - textX;
+      const text = this.scene.add.text(textX, y, opt.text, uiTextStyle({
+        fontSize: OPTION_FONT_SIZE + 'px',
+        resolution: 1,
+        color: i === 0 ? '#ffe08a' : '#cccccc',
         padding: { x: 0, y: 0 },
-        fixedWidth: sz(textWidth),
-        wordWrap: { width: sz(textWidth), useAdvancedWrap: true },
+        fixedWidth: textWidth,
+        wordWrap: { width: textWidth, useAdvancedWrap: true },
       }));
-      text.setScrollFactor(0);
       text.setInteractive({ useHandCursor: true });
       text.on('pointerdown', () => {
+        if (this.isTyping) return;
         this.selectedIndex = i;
         this.onSelect?.(i);
       });
       text.on('pointerover', () => {
+        if (this.isTyping) return;
         this.selectedIndex = i;
         this.updateOptionHighlight();
       });
@@ -539,22 +487,10 @@ export class DialoguePanel {
 
   private updateOptionHighlight(): void {
     if (this.cursor) {
-      const camera = this.scene.cameras.main;
-      const zoom = camera.zoom;
-      const toWorldY = (screenY: number) => Math.round(camera.centerY + (screenY - camera.centerY) / zoom);
-      const optionLineHeight = Math.max(12, Math.round(this.scene.cameras.main.height * OPTION_LINE_RATIO));
-      const startY = this.layout.optionStartScreenY;
-      const bottomPad = Math.max(4, Math.round(this.layout.panelScreenH * 0.05));
-      const availableHeight = this.layout.panelScreenY + this.layout.panelScreenH - startY - bottomPad;
-      const minOptionHeight = Math.max(12, Math.round(this.scene.cameras.main.height * OPTION_FONT_RATIO * 1.5));
-      const optionHeight = Math.min(
-        Math.max(optionLineHeight, minOptionHeight),
-        Math.floor(availableHeight / Math.max(this.options.length, 1)),
-      );
-      this.cursor.setY(toWorldY(startY + this.selectedIndex * optionHeight));
+      this.cursor.setY(this.layout.optionStartY + this.selectedIndex * OPTION_SLOT_HEIGHT);
     }
     for (let i = 0; i < this.optionTexts.length; i++) {
-      this.optionTexts[i].setColor(i === this.selectedIndex ? '#ffff00' : '#cccccc');
+      this.optionTexts[i].setColor(i === this.selectedIndex ? '#ffe08a' : '#cccccc');
     }
   }
 
@@ -582,6 +518,7 @@ export class DialoguePanel {
     const key = SPEAKER_TO_PORTRAIT[this.currentSpeaker];
     if (key && this.scene.textures.exists(key)) {
       this.portrait.setTexture(key);
+      this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
       this.portrait.setVisible(true);
     } else {
       this.portrait.setVisible(false);

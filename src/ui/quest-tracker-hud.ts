@@ -1,12 +1,15 @@
 import { Scene } from 'phaser';
 import { QuestSystem } from '../systems/quest-system';
 import { GAME_WIDTH } from '../config';
-import { uiTextStyle } from './text-style';
+import { pinToScreen, uiTextStyle } from './text-style';
 import {
   getQuestDisplayInfo,
   getNextTrackedQuestId,
 } from './quest-tracker-hud-logic';
 export type { QuestDisplayInfo } from './quest-tracker-hud-logic';
+
+const HUD_WIDTH = 208;
+const HUD_HEIGHT = 58;
 
 export class QuestTrackerHUD {
   private scene: Scene;
@@ -25,38 +28,50 @@ export class QuestTrackerHUD {
     this.scene = scene;
     this.questSystem = questSystem;
     this.createElements();
+    this.update(true);
   }
 
   private createElements(): void {
-    this.container = this.scene.add.container(GAME_WIDTH - 8, 8);
-    this.container.setScrollFactor(0);
+    this.container = this.scene.add.container(0, 0);
     this.container.setDepth(90);
 
-    this.bg = this.scene.add.rectangle(0, 0, 180, 48, 0x000000, 0.75);
-    this.bg.setOrigin(1, 0);
-    this.bg.setStrokeStyle(1, 0x4a90d9);
+    this.bg = this.scene.add.rectangle(0, 0, HUD_WIDTH, HUD_HEIGHT, 0x080d18, 0.82);
+    this.bg.setOrigin(0, 0);
+    this.bg.setStrokeStyle(1, 0x4a90d9, 0.8);
     this.container.add(this.bg);
 
-    this.nameText = this.scene.add.text(-172, 4, '', uiTextStyle({
-      fontSize: '10px',
-      color: '#4a90d9',
+    this.nameText = this.scene.add.text(10, 6, '', uiTextStyle({
+      fontSize: '11px',
+      color: '#7fc2ff',
+      padding: { x: 0, y: 0 },
     }));
     this.container.add(this.nameText);
 
-    this.descText = this.scene.add.text(-172, 18, '', uiTextStyle({
-      fontSize: '8px',
-      color: '#cccccc',
+    this.descText = this.scene.add.text(10, 23, '', uiTextStyle({
+      fontSize: '9px',
+      color: '#e8e8e8',
+      padding: { x: 0, y: 0 },
+      wordWrap: { width: HUD_WIDTH - 20, useAdvancedWrap: true },
     }));
     this.container.add(this.descText);
 
-    this.statusText = this.scene.add.text(-172, 32, '', uiTextStyle({
-      fontSize: '7px',
-      color: '#888888',
+    this.statusText = this.scene.add.text(10, 43, '', uiTextStyle({
+      fontSize: '8px',
+      color: '#8c99ad',
+      padding: { x: 0, y: 0 },
     }));
     this.container.add(this.statusText);
+
+    // Children use screen-space coordinates; pin the container to the
+    // top-right corner and counter the overworld camera zoom.
+    pinToScreen(this.scene, this.container, GAME_WIDTH - HUD_WIDTH - 8, 8);
   }
 
   update(targetInCurrentMap: boolean = true): void {
+    // Auto-select the first active quest when the tracker was just created or
+    // the previously tracked quest finished. Without this the HUD showed
+    // "暂无追踪任务" during every auto-triggered story dialogue.
+    this.trackedQuestId = this.getTrackedQuestId();
     const info = getQuestDisplayInfo(this.questSystem, this.trackedQuestId, targetInCurrentMap);
     const infoJson = JSON.stringify(info);
     if (infoJson === this.lastInfoJson && targetInCurrentMap === this.lastTargetInMap) {
@@ -69,14 +84,17 @@ export class QuestTrackerHUD {
       this.nameText.setText('暂无追踪任务');
       this.descText.setText('');
       this.statusText.setText('');
-      this.bg.setStrokeStyle(1, 0x666666);
+      this.bg.setStrokeStyle(1, 0x666666, 0.8);
+      // Don't show an empty black box before the first quest is accepted.
+      this.container.setVisible(this.questSystem.getActiveQuests().length > 0);
       return;
     }
 
+    this.container.setVisible(true);
     this.nameText.setText(info.name);
     this.descText.setText(info.description);
-    this.statusText.setText(info.statusText);
-    this.bg.setStrokeStyle(1, 0x4a90d9);
+    this.statusText.setText(info.statusText || 'Tab 切换追踪');
+    this.bg.setStrokeStyle(1, 0x4a90d9, 0.85);
   }
 
   cycleTrackedQuest(): void {
@@ -89,20 +107,30 @@ export class QuestTrackerHUD {
       this.questSystem,
       this.trackedQuestId
     );
+    // Force the next update() to repaint the new quest even when the stage
+    // text happens to be identical.
+    this.lastInfoJson = '';
 
-    // Flash border to indicate switch
-    this.bg.setStrokeStyle(2, 0xffffff);
+    this.bg.setStrokeStyle(2, 0xffffff, 1);
     this.scene.time.delayedCall(150, () => {
-      this.bg.setStrokeStyle(1, 0x4a90d9);
+      if (this.container.active) {
+        this.bg.setStrokeStyle(1, 0x4a90d9, 0.85);
+      }
     });
   }
 
   getTrackedQuestId(): string | null {
+    const activeQuests = this.questSystem.getActiveQuests();
+    if (this.trackedQuestId && activeQuests.some((q) => q.questId === this.trackedQuestId)) {
+      return this.trackedQuestId;
+    }
+    this.trackedQuestId = getNextTrackedQuestId(activeQuests, this.questSystem, null);
     return this.trackedQuestId;
   }
 
   setTrackedQuestId(id: string | null): void {
     this.trackedQuestId = id;
+    this.lastInfoJson = '';
   }
 
   destroy(): void {

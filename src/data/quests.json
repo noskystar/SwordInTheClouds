@@ -2,42 +2,184 @@
   {
     "id": "main_chapter1",
     "name": "初入天剑宗",
-    "description": "你刚刚拜入天剑宗，需要完成入门试炼，证明自己的资质。",
+    "description": "你刚刚拜入天剑宗，需要完成入门试炼，查明宗门暗流。",
     "type": "main",
     "stages": [
       {
-        "id": "meet_elder",
-        "description": "前往山门拜见长老",
+        "id": "arrival",
+        "description": "随云深子前往天剑殿，完成拜师仪式",
         "objectives": [
-          { "id": "talk_to_elder", "type": "talk", "description": "与长老对话", "targetId": "yunshen", "requiredCount": 1 }
+          {
+            "id": "meet_elder",
+            "type": "talk",
+            "description": "拜见云深子，领取天剑令牌",
+            "targetId": "yunshen",
+            "requiredCount": 1
+          }
         ]
       },
       {
-        "id": "clear_woods",
-        "description": "清除后山骚扰灵兽",
+        "id": "ceremony",
+        "description": "参加拜师仪式，认识各位师兄师姐",
         "objectives": [
-          { "id": "kill_wood_spirits", "type": "kill", "description": "击败木灵妖", "targetId": "wood_spirit", "requiredCount": 3 }
+          {
+            "id": "attend_ceremony",
+            "type": "reach",
+            "description": "参加天剑殿的拜师仪式",
+            "targetId": "main_hall",
+            "requiredCount": 1
+          }
         ]
       },
       {
-        "id": "reach_meditation",
-        "description": "前往修炼静室领取心法",
+        "id": "settle",
+        "description": "前往弟子居所安顿，结识师兄师姐",
         "objectives": [
-          { "id": "enter_meditation", "type": "reach", "description": "到达修炼静室", "targetId": "meditation_room", "requiredCount": 1 }
+          {
+            "id": "meet_seniors",
+            "type": "talk",
+            "description": "在弟子居所结识墨言与白芷",
+            "targetId": "moyan",
+            "requiredCount": 1
+          }
         ]
       },
       {
-        "id": "collect_herbs",
-        "description": "为丹堂采集草药",
+        "id": "mountain",
+        "description": "前往后山，探听雪团的来历",
         "objectives": [
-          { "id": "gather_herbs", "type": "collect", "description": "采集灵草", "targetId": "herb", "requiredCount": 5 }
+          {
+            "id": "meet_xuetuan",
+            "type": "talk",
+            "description": "在后山与雪团交谈",
+            "targetId": "xuetuan",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "dantang",
+        "description": "调查后山深处的可疑丹药残渣",
+        "objectives": [
+          {
+            "id": "investigate_dantang",
+            "type": "reach",
+            "description": "检查后山的丹药残渣",
+            "targetId": "story_dantang_residue",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "xiaohan",
+        "description": "在后山深处找到大师兄萧寒",
+        "objectives": [
+          {
+            "id": "confront_xiaohan",
+            "type": "reach",
+            "description": "找到后山深处的大师兄",
+            "targetId": "story_xiaohan_forbidden",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "return",
+        "description": "返回弟子居所，查看神秘来信",
+        "objectives": [
+          {
+            "id": "read_letter",
+            "type": "reach",
+            "description": "回到弟子居所并打开信件",
+            "targetId": "return_housing",
+            "requiredCount": 1
+          }
+        ]
+      }
+    ],
+    "rewards": {
+      "exp": 100,
+      "items": [
+        {
+          "itemId": "basic_manual",
+          "quantity": 1
+        }
+      ],
+      "flags": {
+        "chapter1_complete": true
+      }
+    }
+  },
+  {
+    "id": "main_chapter2",
+    "name": "暗流涌动",
+    "description": "师父命你下山历练。云来镇的异动、万卷楼的禁书，都指向天剑宗最深的秘密。",
+    "type": "main",
+    "stages": [
+      {
+        "id": "yunlai",
+        "description": "前往云来镇，调查山中异动",
+        "objectives": [
+          {
+            "id": "reach_yunlai",
+            "type": "reach",
+            "description": "到达云来镇",
+            "targetId": "yunlai_town",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "merchant",
+        "description": "向云来镇的行商打听消息",
+        "objectives": [
+          {
+            "id": "talk_merchant",
+            "type": "talk",
+            "description": "与行商交谈",
+            "targetId": "merchant",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "library",
+        "description": "前往万卷楼，与墨言查阅禁术资料",
+        "objectives": [
+          {
+            "id": "research_library",
+            "type": "talk",
+            "description": "在万卷楼与墨言查阅《云深秘录》",
+            "targetId": "moyan_library",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "master",
+        "description": "返回天剑殿，直面师父云深子",
+        "objectives": [
+          {
+            "id": "confront_master",
+            "type": "talk",
+            "description": "到天剑殿面对云深子",
+            "targetId": "yunshen",
+            "requiredCount": 1
+          }
         ]
       }
     ],
     "rewards": {
       "exp": 200,
-      "items": [{ "itemId": "basic_manual", "quantity": 1 }],
-      "flags": { "chapter1_complete": true }
+      "items": [
+        {
+          "itemId": "spirit_stone",
+          "quantity": 3
+        }
+      ],
+      "flags": {
+        "game_complete": true
+      }
     }
   },
   {
@@ -50,21 +192,40 @@
         "id": "investigate",
         "description": "在后山找到大师兄",
         "objectives": [
-          { "id": "find_brother", "type": "reach", "description": "在后山找到大师兄", "targetId": "back_mountain_brother", "requiredCount": 1 }
+          {
+            "id": "find_brother",
+            "type": "reach",
+            "description": "在后山找到大师兄",
+            "targetId": "back_mountain_brother",
+            "requiredCount": 1
+          }
         ]
       },
       {
         "id": "defeat_ambush",
         "description": "击败埋伏的魔道探子",
         "objectives": [
-          { "id": "kill_spies", "type": "kill", "description": "击败魔道探子", "targetId": "dark_spy", "requiredCount": 2 }
+          {
+            "id": "kill_spies",
+            "type": "kill",
+            "description": "击败魔道探子",
+            "targetId": "dark_spy",
+            "requiredCount": 2
+          }
         ]
       }
     ],
     "rewards": {
       "exp": 150,
-      "items": [{ "itemId": "brother_token", "quantity": 1 }],
-      "flags": { "knows_brother_secret": true }
+      "items": [
+        {
+          "itemId": "brother_token",
+          "quantity": 1
+        }
+      ],
+      "flags": {
+        "knows_brother_secret": true
+      }
     }
   },
   {
@@ -77,13 +238,24 @@
         "id": "find_cat",
         "description": "在大殿附近找到灵猫",
         "objectives": [
-          { "id": "locate_cat", "type": "reach", "description": "找到灵猫", "targetId": "main_hall_cat", "requiredCount": 1 }
+          {
+            "id": "locate_cat",
+            "type": "reach",
+            "description": "找到灵猫",
+            "targetId": "main_hall_cat",
+            "requiredCount": 1
+          }
         ]
       }
     ],
     "rewards": {
       "exp": 80,
-      "items": [{ "itemId": "cat_hair", "quantity": 1 }]
+      "items": [
+        {
+          "itemId": "cat_hair",
+          "quantity": 1
+        }
+      ]
     }
   }
 ]

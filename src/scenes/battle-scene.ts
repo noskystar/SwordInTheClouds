@@ -9,11 +9,22 @@ import battleGroupsData from '../data/battle-groups.json';
 import comboSkillsData from '../data/combo-skills.json';
 import itemsData from '../data/items.json';
 import { uiTextStyle } from '../ui/text-style';
+import { isTouchDevice } from '../utils/device';
+import type { ItemEffect } from '../types/inventory';
+
+export interface BattleItem {
+  itemId: string;
+  name: string;
+  description?: string;
+  quantity: number;
+  effect?: ItemEffect;
+}
 
 interface BattleSceneData {
   battleGroupId: string;
   playerStats: PlayerBattleStats;
   returnScene?: string;
+  battleItems?: BattleItem[];
 }
 
 interface EntityDisplay {
@@ -31,9 +42,9 @@ interface EntityDisplay {
   buffIcons: Phaser.GameObjects.Text[];
 }
 
-type MenuState = 'hidden' | 'action' | 'skill' | 'target' | 'executing' | 'ended';
+type MenuState = 'hidden' | 'action' | 'skill' | 'item' | 'target' | 'executing' | 'ended';
 
-const MENU_OPTIONS = ['攻击', '防御', '剑诀', '逃跑'];
+const MENU_OPTIONS = ['攻击', '剑诀', '道具', '防御', '逃跑'];
 const MAX_LOG_LINES = 3;
 const ELEMENT_NAMES: Record<FiveElement, string> = {
   metal: '金',
@@ -65,6 +76,10 @@ export class BattleScene extends Scene {
   private menuItems: Phaser.GameObjects.Text[] = [];
   private menuState: MenuState = 'hidden';
   private selectedMenuIndex = 0;
+  private availableItems: BattleItem[] = [];
+  private itemsUsed: Record<string, number> = {};
+  private enterKey!: Phaser.Input.Keyboard.Key;
+  private readonly hasTouch = isTouchDevice();
   private logLines: Phaser.GameObjects.Text[] = [];
   private logEntries: { text: string; color: string }[] = [];
   private swordIntentBar!: Phaser.GameObjects.Rectangle;
@@ -86,6 +101,7 @@ export class BattleScene extends Scene {
   private turnArrow?: Phaser.GameObjects.Triangle;
   private currentTurnIndicatorId?: string;
   private playerTurnTint?: Phaser.GameObjects.Rectangle;
+  private battleSpeedFactor = 1;
 
   constructor() {
     super({ key: 'BattleScene' });
@@ -93,6 +109,7 @@ export class BattleScene extends Scene {
 
   create(data: BattleSceneData): void {
     this.resetSceneState();
+    this.availableItems = (data.battleItems ?? []).map((item) => ({ ...item }));
     this.returnScene = data.returnScene ?? 'OverworldScene';
     this.currentBattleGroupId = data.battleGroupId;
     this.cameras.main.fadeIn(300, 0, 0, 0);
@@ -126,7 +143,10 @@ export class BattleScene extends Scene {
       comboSkillsData as import('../types/battle').ComboSkillData[]
     );
 
-    this.audioSystem = new AudioSystem(this, new SettingsSystem());
+    const settings = new SettingsSystem();
+    const speedIndex = Math.max(0, Math.min(2, Math.round(settings.get('battleSpeed'))));
+    this.battleSpeedFactor = [1.4, 1, 0.65][speedIndex];
+    this.audioSystem = new AudioSystem(this, settings);
     this.setupInput();
     this.createEntityDisplays();
     this.createMenu();
@@ -140,8 +160,8 @@ export class BattleScene extends Scene {
     // Show control hint briefly at battle start
     this.controlHint = this.add.text(
       this.cameras.main.width / 2,
-      this.cameras.main.height - 14,
-      '方向键/触摸选择  ·  空格/确认键确认',
+      78,
+      '方向键选择  ·  空格/回车确认  ·  Esc 取消',
       uiTextStyle({
         fontSize: '11px',
         color: '#888888',
@@ -179,6 +199,8 @@ export class BattleScene extends Scene {
     this.logLines = [];
     this.skillList = [];
     this.pendingAction = undefined;
+    this.availableItems = [];
+    this.itemsUsed = {};
     this.menuState = 'hidden';
     this.selectedMenuIndex = 0;
     this.selectedTargetIndex = 0;
@@ -187,6 +209,7 @@ export class BattleScene extends Scene {
     this.controlHint = undefined;
     this.swordIntentGlow = undefined;
     this.playerTurnTint = undefined;
+    this.battleSpeedFactor = 1;
     this.turnArrow = undefined;
     this.currentTurnIndicatorId = undefined;
   }
@@ -209,12 +232,14 @@ export class BattleScene extends Scene {
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.confirmKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.cancelKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+    this.enterKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
     // 事件驱动而非逐帧 JustDown 轮询：持续时间短于一帧的按键（快速点按、
     // 自动化测试、低帧率环境）在轮询下会整次丢失；'down' 事件在 DOM
     // keydown 时同步派发，不会漏键。
     this.cursors.up.on('down', () => this.handleMenuInput('up'));
     this.cursors.down.on('down', () => this.handleMenuInput('down'));
     this.confirmKey.on('down', () => this.handleMenuInput('confirm'));
+    this.enterKey.on('down', () => this.handleMenuInput('confirm'));
     this.cancelKey.on('down', () => this.handleMenuInput('cancel'));
     this.createTouchControls();
   }
@@ -292,7 +317,10 @@ export class BattleScene extends Scene {
   }
 
   private showTouchOverlay(): void {
-    this.touchOverlay?.setVisible(true);
+    // On touch devices the four-zone overlay is only needed while picking a
+    // target; action/skill/item menus are direct-tap lists. On desktop the
+    // overlay must never cover the battle UI.
+    this.touchOverlay?.setVisible(this.hasTouch && this.menuState === 'target');
   }
 
   private hideTouchOverlay(): void {
@@ -301,59 +329,68 @@ export class BattleScene extends Scene {
 
   private createEntityDisplays(): void {
     const player = this.battleSystem.getPlayer();
-    this.createEntityDisplay(player, 120, 180);
+    this.createEntityDisplay(player, 104, 176, 112);
 
     const enemies = this.battleSystem.getAliveEnemies();
-    const startY = 180 - ((enemies.length - 1) * 60) / 2;
-    for (let i = 0; i < enemies.length; i++) {
-      this.createEntityDisplay(enemies[i], 520, startY + i * 60);
+    const count = enemies.length;
+    const xs = count <= 1 ? [528] : count === 2 ? [468, 558] : [432, 514, 596];
+    const cardWidth = count >= 3 ? 80 : count === 2 ? 88 : 112;
+    for (let i = 0; i < count; i++) {
+      this.createEntityDisplay(enemies[i], xs[i], 176, cardWidth);
     }
   }
 
-  private createEntityDisplay(entity: BattleEntity, x: number, y: number): void {
+  private createEntityDisplay(entity: BattleEntity, x: number, y: number, cardWidth: number): void {
     const container = this.add.container(x, y);
+    const barWidth = cardWidth - 18;
 
     // Entity backplate
-    const backplate = this.add.rectangle(0, 16, 104, 112, 0x1a1a2e, 0.7);
+    const backplate = this.add.rectangle(0, 0, cardWidth, 116, 0x1a1a2e, 0.78);
     backplate.setStrokeStyle(1, 0x4a4a6a, 0.5);
     backplate.setDepth(-1);
+    backplate.setInteractive({ useHandCursor: true });
+    backplate.on('pointerdown', () => this.onEntityClicked(entity.id));
 
     // Try to use a sprite image, fall back to colored rectangle
     let sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle;
     const lookupId = entity.isPlayer ? null : (entity.originalEnemyId ?? entity.id);
-    const spriteKey = lookupId ? this.getEnemySpriteKey(lookupId) : null;
+    const spriteKey = entity.isPlayer
+      ? 'player_portrait'
+      : lookupId
+        ? this.getEnemySpriteKey(lookupId)
+        : null;
     if (spriteKey && this.textures.exists(spriteKey)) {
-      sprite = this.add.image(0, -12, spriteKey);
+      sprite = this.add.image(0, -23, spriteKey);
       (sprite as Phaser.GameObjects.Image).setOrigin(0.5);
-      (sprite as Phaser.GameObjects.Image).setDisplaySize(48, 48);
+      (sprite as Phaser.GameObjects.Image).setDisplaySize(46, 46);
     } else {
-      sprite = this.add.rectangle(0, -16, 48, 48, entity.color);
+      sprite = this.add.rectangle(0, -23, 44, 44, entity.color);
       sprite.setStrokeStyle(1, 0xffffff);
     }
 
-    const nameText = this.add.text(0, -58, entity.name, uiTextStyle({
-      fontSize: '11px',
+    const nameText = this.add.text(0, -48, entity.name, uiTextStyle({
+      fontSize: '10px',
       color: '#ffffff',
     }));
     nameText.setOrigin(0.5);
 
-    const elementText = this.add.text(entity.isPlayer ? -32 : 32, -58, ELEMENT_NAMES[entity.element], uiTextStyle({
-      fontSize: '11px',
+    const elementText = this.add.text(-cardWidth / 2 + 10, -48, ELEMENT_NAMES[entity.element], uiTextStyle({
+      fontSize: '9px',
       color: this.getElementColor(entity.element),
     }));
     elementText.setOrigin(0.5);
 
-    const hpBarBg = this.createRoundedBar(0, 8, 80, 12, 0x333333);
-    const hpBar = this.createRoundedBar(0, 8, 80, 12, 0x44aa44);
+    const hpBarBg = this.createRoundedBar(0, 8, barWidth, 10, 0x333333);
+    const hpBar = this.createRoundedBar(0, 8, barWidth, 10, 0x44aa44);
 
-    const mpBarBg = this.createRoundedBar(0, 26, 80, 8, 0x333333);
-    const mpBar = this.createRoundedBar(0, 26, 80, 8, 0x4488cc);
+    const mpBarBg = this.createRoundedBar(0, 22, barWidth, 6, 0x333333);
+    const mpBar = this.createRoundedBar(0, 22, barWidth, 6, 0x4488cc);
 
-    const atbBarBg = this.createRoundedBar(0, 42, 80, 6, 0x333333);
-    const atbBar = this.createRoundedBar(0, 42, 0, 6, 0xffff00);
+    const atbBarBg = this.createRoundedBar(0, 33, barWidth, 5, 0x333333);
+    const atbBar = this.createRoundedBar(0, 33, 0, 5, 0xffff00);
 
     const hpText = this.add.text(0, 8, `${entity.hp}/${entity.maxHp}`, uiTextStyle({
-      fontSize: '9px',
+      fontSize: '8px',
       color: '#ffffff',
     }));
     hpText.setOrigin(0.5);
@@ -379,7 +416,7 @@ export class BattleScene extends Scene {
   }
 
   private createMenu(): void {
-    this.menuContainer = this.add.container(320, 296);
+    this.menuContainer = this.add.container(320, 297);
     this.menuContainer.setVisible(false);
     this.menuContainer.setDepth(10);
     this.menuContainer.setScrollFactor(0);
@@ -387,21 +424,21 @@ export class BattleScene extends Scene {
     const menuPanel = this.add.graphics();
     menuPanel.fillStyle(0x0d0d1a, 0.92);
     menuPanel.lineStyle(1, 0x4a4a6a, 0.8);
-    menuPanel.fillRoundedRect(-160, -80, 320, 176, 6);
-    menuPanel.strokeRoundedRect(-160, -80, 320, 176, 6);
+    menuPanel.fillRoundedRect(-184, -62, 368, 124, 6);
+    menuPanel.strokeRoundedRect(-184, -62, 368, 124, 6);
     this.menuContainer.add(menuPanel);
 
     // Selection highlight bar
-    const highlightBar = this.add.rectangle(-116, -48, 304, 28, 0x2a3a5a, 0.6);
+    const highlightBar = this.add.rectangle(-170, -46, 340, 19, 0x2a3a5a, 0.7);
     highlightBar.setOrigin(0, 0.5);
     highlightBar.setVisible(false);
     highlightBar.setName('menu-highlight');
     this.menuContainer.add(highlightBar);
 
     // Key hint text
-    const hintText = this.add.text(0, 84, '↑↓ 选择 · 空格 确认 · ESC 取消', uiTextStyle({
+    const hintText = this.add.text(0, 51, '↑↓ 选择 · 空格/回车 确认 · Esc 取消', uiTextStyle({
       fontSize: '8px',
-      color: '#666666',
+      color: '#8892a6',
       align: 'center',
     }));
     hintText.setOrigin(0.5);
@@ -409,28 +446,31 @@ export class BattleScene extends Scene {
     this.menuContainer.add(hintText);
 
     for (let i = 0; i < MENU_OPTIONS.length; i++) {
-      const text = this.add.text(-116, -48 + i * 32, MENU_OPTIONS[i], uiTextStyle({
-        fontSize: '12px',
+      const text = this.add.text(-160, -46 + i * 20, MENU_OPTIONS[i], uiTextStyle({
+        fontSize: '11px',
         color: '#aaaaaa',
       }));
-      text.setDepth(51);
+      text.setOrigin(0, 0.5);
       text.setInteractive({ useHandCursor: true });
       text.on('pointerover', () => {
-        if ((this.menuState !== 'action' && this.menuState !== 'skill') || !text.visible) return;
+        if (!['action', 'skill', 'item'].includes(this.menuState) || !text.visible) return;
         this.selectedMenuIndex = i;
         this.updateMenuSelection();
       });
       text.on('pointerdown', () => {
-        if ((this.menuState !== 'action' && this.menuState !== 'skill') || !text.visible) return;
+        if (!['action', 'skill', 'item'].includes(this.menuState) || !text.visible) return;
         this.selectedMenuIndex = i;
         this.updateMenuSelection();
         if (this.menuState === 'action') {
           this.menuConfirm();
         } else if (this.menuState === 'skill') {
           this.skillConfirm();
+        } else if (this.menuState === 'item') {
+          this.itemConfirm();
         }
       });
       this.menuItems.push(text);
+      text.setName(`battle-menu-item-${i}`);
       this.menuContainer.add(text);
     }
   }
@@ -438,18 +478,18 @@ export class BattleScene extends Scene {
   private createBattleLog(): void {
     const logPanel = this.add.graphics();
     logPanel.fillStyle(0x000000, 0.5);
-    logPanel.fillRoundedRect(20, 8, 600, 104, 4);
+    logPanel.fillRoundedRect(16, 8, 608, 62, 4);
     logPanel.setDepth(10);
     logPanel.setScrollFactor(0);
 
     // 每条日志一行独立 Text：单个 Text 无法逐行着色，拆行后颜色参数才真正生效
-    // 坐标对齐 640x360 的日志面板 (20,8,600,104)
+    // 坐标对齐 640x360 的日志面板 (16,8,608,62)
     for (let i = 0; i < MAX_LOG_LINES; i++) {
-      const line = this.add.text(32, 16 + i * 30, '', uiTextStyle({
-        fontSize: '11px',
+      const line = this.add.text(26, 10 + i * 15, '', uiTextStyle({
+        fontSize: '9px',
         color: '#cccccc',
         align: 'left',
-        wordWrap: { width: 576 },
+        wordWrap: { width: 588 },
       }));
       line.setOrigin(0, 0);
       line.setDepth(11);
@@ -459,21 +499,21 @@ export class BattleScene extends Scene {
   }
 
   private createSwordIntentDisplay(): void {
-    const container = this.add.container(80, 310);
+    const container = this.add.container(72, 322);
     container.setDepth(10);
 
-    const label = this.add.text(0, -22, '剑意', uiTextStyle({
-      fontSize: '11px',
+    const label = this.add.text(0, -19, '剑意', uiTextStyle({
+      fontSize: '10px',
       color: '#ffcc00',
     }));
     label.setOrigin(0.5);
 
-    const barBg = this.add.rectangle(0, 0, 96, 10, 0x333333);
+    const barBg = this.add.rectangle(0, 0, 94, 10, 0x333333);
     this.swordIntentBar = this.add.rectangle(-48, 0, 0, 10, 0xffaa00);
     this.swordIntentBar.setOrigin(0, 0.5);
 
-    this.swordIntentText = this.add.text(0, 18, '0/100', uiTextStyle({
-      fontSize: '11px',
+    this.swordIntentText = this.add.text(0, 16, '0/100', uiTextStyle({
+      fontSize: '10px',
       color: '#ffcc00',
     }));
     this.swordIntentText.setOrigin(0.5);
@@ -489,7 +529,7 @@ export class BattleScene extends Scene {
           this.showActionMenu();
         } else if (entity) {
           this.isProcessing = true;
-          this.time.delayedCall(400, () => {
+          this.time.delayedCall(400 * this.battleSpeedFactor, () => {
             const action = this.battleSystem.getEnemyAction(entity.id);
             this.battleSystem.executeAction(entity.id, action);
             this.isProcessing = false;
@@ -614,10 +654,16 @@ export class BattleScene extends Scene {
   private handleMenuInput(action: 'up' | 'down' | 'confirm' | 'cancel'): void {
     if (this.menuState === 'hidden' || this.menuState === 'executing' || this.menuState === 'ended') return;
 
-    if (this.menuState === 'action') {
+    if (this.menuState === 'action' || this.menuState === 'skill' || this.menuState === 'item') {
       if (action === 'up') this.menuPrev();
       else if (action === 'down') this.menuNext();
-      else if (action === 'confirm') this.menuConfirm();
+      else if (action === 'confirm') {
+        if (this.menuState === 'action') this.menuConfirm();
+        else if (this.menuState === 'skill') this.skillConfirm();
+        else this.itemConfirm();
+      } else if (action === 'cancel' && this.menuState !== 'action') {
+        this.menuCancel();
+      }
       return;
     }
 
@@ -630,26 +676,18 @@ export class BattleScene extends Scene {
       else if (action === 'cancel') this.menuCancel();
       return;
     }
-
-    if (this.menuState === 'skill') {
-      if (action === 'up') this.menuPrev();
-      else if (action === 'down') this.menuNext();
-      else if (action === 'confirm') this.skillConfirm();
-      else if (action === 'cancel') this.menuCancel();
-      return;
-    }
   }
 
   // ---- Touch handlers ----
   private handleTouchUp(): void {
     if (this.menuState === 'hidden' || this.menuState === 'executing' || this.menuState === 'ended') return;
-    if (this.menuState === 'action' || this.menuState === 'skill') this.menuPrev();
+    if (this.menuState === 'action' || this.menuState === 'skill' || this.menuState === 'item') this.menuPrev();
     else if (this.menuState === 'target') this.targetPrev(this.battleSystem.getAliveEnemies());
   }
 
   private handleTouchDown(): void {
     if (this.menuState === 'hidden' || this.menuState === 'executing' || this.menuState === 'ended') return;
-    if (this.menuState === 'action' || this.menuState === 'skill') this.menuNext();
+    if (this.menuState === 'action' || this.menuState === 'skill' || this.menuState === 'item') this.menuNext();
     else if (this.menuState === 'target') this.targetNext(this.battleSystem.getAliveEnemies());
   }
 
@@ -658,10 +696,11 @@ export class BattleScene extends Scene {
     if (this.menuState === 'action') this.menuConfirm();
     else if (this.menuState === 'target') this.targetConfirm(this.battleSystem.getAliveEnemies());
     else if (this.menuState === 'skill') this.skillConfirm();
+    else if (this.menuState === 'item') this.itemConfirm();
   }
 
   private handleTouchCancel(): void {
-    if (this.menuState === 'skill' || this.menuState === 'target') this.menuCancel();
+    if (this.menuState === 'skill' || this.menuState === 'item' || this.menuState === 'target') this.menuCancel();
   }
 
   // ---- Shared menu actions ----
@@ -669,6 +708,9 @@ export class BattleScene extends Scene {
   private currentMenuCount(): number {
     if (this.menuState === 'skill') {
       return Math.min(this.skillList.length, this.menuItems.length);
+    }
+    if (this.menuState === 'item') {
+      return Math.min(this.availableItems.length, this.menuItems.length);
     }
     return MENU_OPTIONS.length;
   }
@@ -726,6 +768,37 @@ export class BattleScene extends Scene {
     this.selectSkill(skill);
   }
 
+  private itemConfirm(): void {
+    const item = this.availableItems[this.selectedMenuIndex];
+    if (!item || item.quantity <= 0) {
+      this.showActionMenu();
+      return;
+    }
+    this.audioSystem.playSFX('ui_confirm');
+    this.hideTargetSelection();
+    this.hideMenu();
+    this.menuState = 'executing';
+    this.isProcessing = true;
+
+    this.time.delayedCall(180 * this.battleSpeedFactor, () => {
+      if (item.quantity <= 0) {
+        this.isProcessing = false;
+        if (this.menuState === 'executing') this.menuState = 'hidden';
+        return;
+      }
+      item.quantity -= 1;
+      this.itemsUsed[item.itemId] = (this.itemsUsed[item.itemId] ?? 0) + 1;
+      const player = this.battleSystem.getPlayer();
+      if (item.effect) {
+        this.battleSystem.applyItemEffect(player.id, item.effect);
+      }
+      this.addLog(`使用了 ${item.name}`, '#88ddff');
+      this.battleSystem.executeAction(player.id, { type: 'item', itemId: item.itemId });
+      this.isProcessing = false;
+      if (this.menuState === 'executing') this.menuState = 'hidden';
+    });
+  }
+
   private showActionMenu(): void {
     this.menuState = 'action';
     this.selectedMenuIndex = 0;
@@ -753,13 +826,15 @@ export class BattleScene extends Scene {
     this.menuItems.forEach((item, i) => {
       item.setText(MENU_OPTIONS[i]);
       item.setColor('#888888');
+      item.setVisible(i < MENU_OPTIONS.length);
     });
     this.updateMenuSelection();
     this.showTouchOverlay();
 
     const player = this.battleSystem.getPlayer();
     const canUltimate = player.swordIntent >= 100;
-    this.menuItems[2].setText(canUltimate ? '剑诀 (本命)' : '剑诀');
+    this.menuItems[1].setText(canUltimate ? '剑诀 (本命)' : '剑诀');
+    this.menuItems[2].setText('道具');
   }
 
   private hideMenu(): void {
@@ -788,7 +863,7 @@ export class BattleScene extends Scene {
         text.setText('▶ ' + text.text.replace(/^▶ /, ''));
         if (highlightBar) {
           highlightBar.setVisible(true);
-          highlightBar.setPosition(-152, -48 + i * 32);
+          highlightBar.setPosition(-172, -46 + i * 20);
         }
       } else {
         text.setColor('#888888');
@@ -807,17 +882,20 @@ export class BattleScene extends Scene {
         this.pendingAction = { type: 'attack' };
         this.showTargetSelection();
         break;
-      case 1: // 防御
+      case 1: // 剑诀
+        this.showSkillMenu();
+        break;
+      case 2: // 道具
+        this.showItemMenu();
+        break;
+      case 3: // 防御
         this.hideMenu();
         this.menuState = 'executing';
         this.battleSystem.executeAction(this.battleSystem.getPlayer().id, { type: 'defend' });
         // 同步动作已执行完毕；恢复 hidden 让 ATB 继续推进
         if (this.menuState === 'executing') this.menuState = 'hidden';
         break;
-      case 2: // 剑诀
-        this.showSkillMenu();
-        break;
-      case 3: // 逃跑
+      case 4: // 逃跑
         this.hideMenu();
         this.menuState = 'executing';
         this.battleSystem.executeAction(this.battleSystem.getPlayer().id, { type: 'flee' });
@@ -853,6 +931,30 @@ export class BattleScene extends Scene {
       if (i < this.skillList.length) {
         const skill = this.skillList[i];
         this.menuItems[i].setText(`${skill.name} (${skill.mpCost}MP)`);
+        this.menuItems[i].setVisible(true);
+      } else {
+        this.menuItems[i].setVisible(false);
+      }
+    }
+    this.updateMenuSelection();
+  }
+
+  private showItemMenu(): void {
+    this.availableItems = this.availableItems.filter((item) => item.quantity > 0);
+    if (this.availableItems.length === 0) {
+      this.addLog('没有可用的道具');
+      return;
+    }
+
+    this.menuState = 'item';
+    this.selectedMenuIndex = 0;
+    this.menuContainer.setVisible(true);
+    this.showTouchOverlay();
+
+    for (let i = 0; i < this.menuItems.length; i++) {
+      if (i < this.availableItems.length) {
+        const item = this.availableItems[i];
+        this.menuItems[i].setText(`${item.name} x${item.quantity}`);
         this.menuItems[i].setVisible(true);
       } else {
         this.menuItems[i].setVisible(false);
@@ -932,6 +1034,17 @@ export class BattleScene extends Scene {
     }
   }
 
+  /** Mouse/touch shortcut: clicking an enemy card while choosing a target confirms it. */
+  private onEntityClicked(entityId: string): void {
+    if (this.menuState !== 'target') return;
+    const aliveEnemies = this.battleSystem.getAliveEnemies();
+    const index = aliveEnemies.findIndex((enemy) => enemy.id === entityId);
+    if (index < 0) return;
+    this.selectedTargetIndex = index;
+    this.updateTargetSelection();
+    this.targetConfirm(aliveEnemies);
+  }
+
   private executePlayerAction(targetId: string): void {
     this.hideTargetSelection();
     this.hideMenu();
@@ -949,13 +1062,18 @@ export class BattleScene extends Scene {
       case 'ultimate':
         action = { type: 'ultimate', targetId };
         break;
+      case 'item':
+        action = pending.itemId
+          ? { type: 'item', itemId: pending.itemId, targetId }
+          : { type: 'attack', targetId };
+        break;
       case 'attack':
       default:
         action = { type: 'attack', targetId };
         break;
     }
 
-    this.time.delayedCall(300, () => {
+    this.time.delayedCall(300 * this.battleSpeedFactor, () => {
       this.battleSystem.executeAction(this.battleSystem.getPlayer().id, action);
       this.pendingAction = undefined;
       this.isProcessing = false;
@@ -995,6 +1113,12 @@ export class BattleScene extends Scene {
               // 如实传递结果（含 fled），由返回场景自行解释
               result,
               rewards,
+              playerHp: this.battleSystem.getPlayer()?.hp,
+              playerMp: this.battleSystem.getPlayer()?.mp,
+              itemsUsed: Object.entries(this.itemsUsed).map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+              })),
             },
           });
         });
@@ -1059,7 +1183,8 @@ export class BattleScene extends Scene {
       const entity = this.battleSystem.getEntity(entityId);
       if (!entity) continue;
       const ratio = Math.min(1, entity.atbGauge / ATB_GAUGE_MAX);
-      this.updateRoundedBar(display.atbBar, 0, 21, 40 * ratio, 3, 0xffff00);
+      const barWidth = display.backplate.width - 18;
+      this.updateRoundedBar(display.atbBar, 0, 33, barWidth * ratio, 5, 0xffff00);
     }
   }
 
@@ -1070,18 +1195,26 @@ export class BattleScene extends Scene {
 
     const hpRatio = entity.hp / entity.maxHp;
     const hpColor = hpRatio > 0.5 ? 0x44aa44 : hpRatio > 0.25 ? 0xaaaa44 : 0xaa4444;
-    this.updateRoundedBar(display.hpBar, 0, 4, 40 * hpRatio, 6, hpColor);
+    const barWidth = display.backplate.width - 18;
+    this.updateRoundedBar(display.hpBar, 0, 8, barWidth * hpRatio, 10, hpColor);
     display.hpText.setText(`${entity.hp}/${entity.maxHp}`);
 
     const mpRatio = entity.mp / entity.maxMp;
-    this.updateRoundedBar(display.mpBar, 0, 13, 40 * mpRatio, 4, 0x4488cc);
+    this.updateRoundedBar(display.mpBar, 0, 22, barWidth * mpRatio, 6, 0x4488cc);
 
-    this.updateRoundedBar(display.atbBar, 0, 21, 40 * Math.min(1, entity.atbGauge / ATB_GAUGE_MAX), 3, 0xffff00);
+    this.updateRoundedBar(
+      display.atbBar,
+      0,
+      33,
+      barWidth * Math.min(1, entity.atbGauge / ATB_GAUGE_MAX),
+      5,
+      0xffff00
+    );
   }
 
   private updateSwordIntentDisplay(value: number): void {
     const ratio = value / 100;
-    this.swordIntentBar.width = 48 * ratio;
+    this.swordIntentBar.width = 94 * ratio;
     this.swordIntentBar.fillColor = value >= 100 ? 0xff6600 : 0xffaa00;
     this.swordIntentText.setText(`${value}/100`);
 
@@ -1089,11 +1222,12 @@ export class BattleScene extends Scene {
       if (!this.swordIntentGlow) {
         this.swordIntentGlow = this.add.graphics();
         this.swordIntentGlow.setDepth(9);
+        this.swordIntentGlow.setPosition(72, 322);
       }
       this.swordIntentGlow.clear();
       const pulse = 0.5 + Math.sin(this.time.now / 200) * 0.3;
       this.swordIntentGlow.lineStyle(2, 0xff6600, pulse);
-      this.swordIntentGlow.strokeRoundedRect(-56, -8, 112, 20, 3);
+      this.swordIntentGlow.strokeRoundedRect(-51, -8, 102, 20, 3);
     } else if (this.swordIntentGlow) {
       this.swordIntentGlow.clear();
     }
@@ -1113,11 +1247,11 @@ export class BattleScene extends Scene {
     for (let i = 0; i < entity.buffs.length; i++) {
       const buff = entity.buffs[i];
       const icon = this.add.text(
-        // container 相对坐标（640x360 布局比例）
-        44,
-        -48 + i * 20,
+        // container 相对坐标（挂在血条右侧，避免遮挡名字）
+        display.backplate.width / 2 + 8,
+        -46 + i * 12,
         this.getBuffName(buff.type),
-        uiTextStyle({ fontSize: '10px', color: '#ffff00' })
+        uiTextStyle({ fontSize: '8px', color: '#ffff00' })
       );
       display.container.add(icon);
       display.buffIcons.push(icon);

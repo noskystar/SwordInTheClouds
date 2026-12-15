@@ -158,6 +158,25 @@ export class EquipmentSystem {
     return EQUIPMENT_SLOTS.filter((slot) => this.equipped.get(slot) !== null);
   }
 
+  /**
+   * Restore equipped items from save data, ignoring ids that are unknown or do
+   * not belong in the requested slot.
+   */
+  loadState(equipped: Record<string, string | null | undefined>): void {
+    for (const slot of EQUIPMENT_SLOTS) {
+      this.equipped.set(slot, null);
+    }
+    if (!equipped || typeof equipped !== 'object') return;
+    for (const slot of EQUIPMENT_SLOTS) {
+      const itemId = equipped[slot];
+      if (typeof itemId !== 'string') continue;
+      const item = this.itemData.get(itemId);
+      if (!item || item.category !== 'equipment' || !item.equipmentType) continue;
+      if (!this.isValidSlotForType(slot, item.equipmentType)) continue;
+      this.equipped.set(slot, itemId);
+    }
+  }
+
   private isValidSlotForType(slot: EquipmentSlot, type: string): boolean {
     if (type === 'weapon') return slot === 'weapon';
     if (type === 'armor') return slot === 'armor';

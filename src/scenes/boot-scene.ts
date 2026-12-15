@@ -32,16 +32,16 @@ export class BootScene extends Scene {
     // === NPC overworld sprites (16x24 pixel art) ===
     this.load.image('npc_master', 'assets/images/characters/npcs/npc_master_sprite.png');
     this.load.image('npc_senior_brother', 'assets/images/characters/npcs/npc_senior_brother_sprite.png');
-    this.load.image('npc_second_sister', 'assets/images/characters/npcs/npc_junior_sister_sprite.png');
-    this.load.image('npc_third_brother', 'assets/images/characters/npcs/npc_senior_brother_sprite.png');
+    this.load.image('npc_second_sister', 'assets/images/characters/npcs/npc_hongxiao_sprite.png');
+    this.load.image('npc_third_brother', 'assets/images/characters/npcs/npc_disciple_sprite.png');
     this.load.image('npc_junior_sister', 'assets/images/characters/npcs/npc_junior_sister_sprite.png');
     this.load.image('npc_spirit_pet', 'assets/images/characters/npcs/npc_spirit_pet_sprite.png');
     this.load.image('npc_xiaohan', 'assets/images/characters/npcs/npc_xiaohan_sprite.png');
-    this.load.image('npc_hongxiao', 'assets/images/characters/npcs/npc_junior_sister_sprite.png');
-    this.load.image('npc_moyan', 'assets/images/characters/npcs/npc_senior_brother_sprite.png');
-    this.load.image('npc_baizhi', 'assets/images/characters/npcs/npc_junior_sister_sprite.png');
+    this.load.image('npc_hongxiao', 'assets/images/characters/npcs/npc_hongxiao_sprite.png');
+    this.load.image('npc_moyan', 'assets/images/characters/npcs/npc_disciple_sprite.png');
+    this.load.image('npc_baizhi', 'assets/images/characters/npcs/npc_baizhi_sprite.png');
     this.load.image('npc_xuetuan', 'assets/images/characters/npcs/npc_spirit_pet_sprite.png');
-    this.load.image('npc_disciple', 'assets/images/characters/npcs/npc_junior_sister_sprite.png');
+    this.load.image('npc_disciple', 'assets/images/characters/npcs/npc_disciple_sprite.png');
     this.load.image('npc_town_merchant_sprite', 'assets/images/characters/npcs/npc_town_merchant_sprite.png');
     // Walk cycle spritesheets
     this.load.spritesheet('npc_master_walk', 'assets/images/characters/npcs/walk/npc_master_walk.png', { frameWidth: 512, frameHeight: 512 });

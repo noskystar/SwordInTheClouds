@@ -69,6 +69,30 @@ export class EndingSystem {
   }
 
   calculateEnding(flags: StoryFlags): EndingType {
+    const rawRoute = flags.flags['ending_route'];
+    const explicitEnding =
+      typeof rawRoute === 'string' && ENDINGS.some((e) => e.id === rawRoute)
+        ? (rawRoute as EndingType)
+        : undefined;
+
+    // Final confrontation choices set ending_route explicitly. The true ending
+    // is still allowed to override the "good" route when every hidden condition
+    // is satisfied; other final choices are honoured as chosen by the player.
+    if (explicitEnding) {
+      if (explicitEnding === 'good') {
+        const hiddenTrue = this.getEndingData('hidden_true');
+        if (hiddenTrue && this.matchesCondition(hiddenTrue, flags)) {
+          this.emit('ending_calculated', { ending: 'hidden_true', name: hiddenTrue.name });
+          return 'hidden_true';
+        }
+      }
+      const data = this.getEndingData(explicitEnding);
+      if (data) {
+        this.emit('ending_calculated', { ending: data.id, name: data.name });
+        return data.id;
+      }
+    }
+
     for (const ending of ENDINGS_BY_PRIORITY) {
       if (this.matchesCondition(ending, flags)) {
         this.emit('ending_calculated', { ending: ending.id, name: ending.name });

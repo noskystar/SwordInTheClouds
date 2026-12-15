@@ -110,9 +110,10 @@ export class QuestSystem {
     }
   }
 
-  private completeQuest(questId: string): void {
+  /** Force-complete an active quest (used by dialogue `complete_quest`). */
+  completeQuest(questId: string): boolean {
     const quest = this.questData.get(questId);
-    if (!quest) return;
+    if (!quest || this.completedQuests.has(questId)) return false;
 
     this.activeQuests.delete(questId);
     this.completedQuests.add(questId);
@@ -122,6 +123,7 @@ export class QuestSystem {
       questName: quest.name,
       rewards: quest.rewards,
     });
+    return true;
   }
 
   getActiveQuests(): ActiveQuest[] {

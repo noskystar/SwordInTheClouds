@@ -68,33 +68,68 @@ export class TitleScene extends Scene {
       console.warn('[TitleScene] bg_title texture missing, using procedural fallback');
     }
 
+    // Dark ink-wash panel so the title and menu stay readable over the bright painting.
+    const panel = this.add.rectangle(
+      this.cameras.main.width / 2,
+      this.cameras.main.height / 2 + 6,
+      430,
+      244,
+      0x070c18,
+      0.72
+    );
+    panel.setStrokeStyle(1, 0xc9a45c, 0.55);
+
     // Title
     const titleText = this.add.text(
       this.cameras.main.width / 2,
-      this.cameras.main.height / 2 - 30,
+      this.cameras.main.height / 2 - 70,
       '云深不知剑',
       uiTextStyle({
-        fontSize: '28px',
-        color: '#ffffff',
+        fontSize: '32px',
+        color: '#f7e6bd',
+        fontStyle: 'bold',
         padding: { y: 3 },
-        stroke: '#000000',
-        strokeThickness: 1,
+        stroke: '#1b1207',
+        strokeThickness: 3,
       })
     );
     titleText.setOrigin(0.5);
 
-    // Subtitle
+    // Tagline
     const subtitleText = this.add.text(
       this.cameras.main.width / 2,
-      this.cameras.main.height / 2 - 8,
-      '—— 按方向键选择，回车确认 ——',
+      this.cameras.main.height / 2 - 42,
+      '我转生成了剑宗小师妹，但全门派都是反派？',
       uiTextStyle({
-        fontSize: '12px',
-        color: '#888888',
+        fontSize: '10px',
+        color: '#d8c6a0',
         padding: { y: 2 },
       })
     );
     subtitleText.setOrigin(0.5);
+
+    const controlHint = this.add.text(
+      this.cameras.main.width / 2,
+      this.cameras.main.height / 2 - 23,
+      '—— 方向键 / WASD 选择 · Enter 确认 ——',
+      uiTextStyle({
+        fontSize: '9px',
+        color: '#93a5bd',
+        padding: { y: 1 },
+      })
+    );
+    controlHint.setOrigin(0.5);
+
+    const footer = this.add.text(
+      this.cameras.main.width / 2,
+      this.cameras.main.height - 16,
+      '第一章 · 暗流涌动 · 终章抉择',
+      uiTextStyle({
+        fontSize: '8px',
+        color: '#c7b58d',
+      })
+    );
+    footer.setOrigin(0.5);
 
     this.createMenu();
     this.createSettingsPanel();
@@ -135,7 +170,7 @@ export class TitleScene extends Scene {
     ];
 
     const startY = this.cameras.main.height / 2 + 10;
-    const gap = 20;
+    const gap = 28;
 
     for (let i = 0; i < this.menuData.length; i++) {
       const item = this.menuData[i];
@@ -144,10 +179,10 @@ export class TitleScene extends Scene {
         startY + i * gap,
         item.label,
         uiTextStyle({
-          fontSize: '14px',
-          color: item.enabled ? '#cccccc' : '#555555',
+          fontSize: '15px',
+          color: item.enabled ? '#e6edf5' : '#627189',
           backgroundColor: '#00000000',
-          padding: { x: 6, y: 3 },
+          padding: { x: 14, y: 4 },
         })
       );
       text.setOrigin(0.5);
@@ -176,11 +211,11 @@ export class TitleScene extends Scene {
     for (let i = 0; i < this.menuItems.length; i++) {
       const text = this.menuItems[i];
       if (i === this.selectedIndex) {
-        text.setColor('#4a90d9');
-        text.setBackgroundColor('#1a3a5a');
+        text.setColor('#ffe08a');
+        text.setBackgroundColor('#213a5a');
       } else {
         const enabled = this.menuData[i]?.enabled ?? false;
-        text.setColor(enabled ? '#aaaaaa' : '#555555');
+        text.setColor(enabled ? '#d6deea' : '#627189');
         text.setBackgroundColor('#00000000');
       }
     }

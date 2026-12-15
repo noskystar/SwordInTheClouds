@@ -39,6 +39,7 @@ export type DialogueEffect =
   | { type: 'advance_quest'; questId: string; stage: string }
   | { type: 'complete_quest'; questId: string }
   | { type: 'teleport'; scene: string; x: number; y: number }
+  | { type: 'trigger_ending'; route?: string }
   | { type: 'unlock_skill'; skillId: string }
   | { type: 'play_sound'; soundId: string }
   | { type: 'show_animation'; animationId: string }

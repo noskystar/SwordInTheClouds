@@ -69,8 +69,8 @@ export class NPC extends Phaser.GameObjects.Sprite {
   }
 
   private createInteractPrompt(): void {
-    const prompt = this.scene.add.text(this.x, this.y - 20, '按 E 对话', uiTextStyle({
-      fontSize: '9px',
+    const prompt = this.scene.add.text(this.x, this.y - 18, '按 E 对话', uiTextStyle({
+      fontSize: '6px',
       color: '#ffff00',
       backgroundColor: '#00000088',
       padding: { x: 2, y: 1 },

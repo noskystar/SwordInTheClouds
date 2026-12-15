@@ -6,7 +6,10 @@
     "category": "consumable",
     "iconColor": 16711680,
     "maxStack": 99,
-    "effect": { "type": "heal_hp", "value": 30 }
+    "effect": {
+      "type": "heal_hp",
+      "value": 30
+    }
   },
   {
     "id": "hp_potion_medium",
@@ -15,7 +18,10 @@
     "category": "consumable",
     "iconColor": 16711680,
     "maxStack": 99,
-    "effect": { "type": "heal_hp", "value": 80 }
+    "effect": {
+      "type": "heal_hp",
+      "value": 80
+    }
   },
   {
     "id": "mp_potion_small",
@@ -24,7 +30,10 @@
     "category": "consumable",
     "iconColor": 255,
     "maxStack": 99,
-    "effect": { "type": "heal_mp", "value": 20 }
+    "effect": {
+      "type": "heal_mp",
+      "value": 20
+    }
   },
   {
     "id": "mp_potion_medium",
@@ -33,7 +42,10 @@
     "category": "consumable",
     "iconColor": 255,
     "maxStack": 99,
-    "effect": { "type": "heal_mp", "value": 50 }
+    "effect": {
+      "type": "heal_mp",
+      "value": 50
+    }
   },
   {
     "id": "herb",
@@ -185,6 +197,14 @@
     "description": "小师妹的灵猫掉落的一撮柔软毛发，带着淡淡的灵气",
     "category": "quest",
     "iconColor": 16777215,
+    "maxStack": 1
+  },
+  {
+    "id": "ancient_scroll",
+    "name": "云深秘录",
+    "description": "墨言在万卷楼暗格中找到的秘录，记载着云深子与千年前封印之战的真相。",
+    "category": "quest",
+    "iconColor": 9079434,
     "maxStack": 1
   }
 ]
