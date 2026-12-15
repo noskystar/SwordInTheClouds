@@ -22,11 +22,11 @@
 | 检查 | 结果 |
 |------|------|
 | `npm run typecheck` | ✅ 通过 |
-| `npm test` | ✅ 25 个测试文件、331 个用例全部通过 |
+| `npm test` | ✅ 26 个测试文件、331 个用例全部通过 |
 | `npm run build` | ✅ 通过 |
 | `npm run lint` | ✅ 0 error（仅 9 条既有 `any` 警告） |
 | `npm run validate:data` | ✅ 0 断裂错误（10 条口径提示型警告） |
-| `npm run test:e2e`（6 个脚本，约 98 条断言） | ✅ 全部通过 |
+| `npm run test:e2e`（6 个脚本，94 条通过断言） | ✅ 全部通过 |
 
 ---
 
@@ -138,3 +138,35 @@ npm run test:e2e
 5. **战斗**：Buff/连携仍有数据或日志展示，但未做复杂连携伤害与敌方 Buff 来源；防御、五行、技能、本命剑招、道具、逃跑可用。
 6. **音频/触控**：设置可调音量/文字速度/战斗速度并持久化；BGM 占位资源尚未加入；触控代码路径保留且本轮修复了触控“战斗”按钮与对话推进回调。桌面键鼠 E2E 全覆盖；另以 844×390 横屏触摸上下文做过移动端冒烟（触控开始游戏、触控推进对话、触控 B 按钮进入 `demo_forest` 均通过且无页面错误），但未做真机完整流程 E2E。
 7. 旧 `qa-temp/` 中遗留的历史截图/探测脚本属于历史材料；后续验证以 `qa-scripts/e2e-*.mjs` 与本报告为准。
+
+---
+
+## 6. 追加修复：浏览器高分屏 / 大窗口显示模糊（同日）
+
+**现象**：用户在浏览器中看到整屏像素块明显、文字发虚难以辨认；1280×720 的自动化截图里不明显，但在 1470×900（Retina / DPR 2）与 1920×1080 下复现明显。
+
+**根因**：
+
+1. `config.ts` 把 Phaser 画布后端固定为 640×360，浏览器只通过 CSS 将画布拉伸到整个窗口（`scale.mode = FIT`）。在 1470 / 1920 逻辑宽度下画布被放大 2.3–3 倍，DPR 2 的 Retina 屏上再翻倍；背景与角色是像素画尚可接受，但 9–14px 的 UI 文字轮廓只有 640×360 级像素，必然成色块。
+2. 之前为了绕开“缩放容器里 Phaser Text resolution>1 时尺寸翻倍”的问题，`DialoguePanel` / `PauseMenu` 把所有文字强制为 `resolution:1`，进一步放大了小字的模糊。
+3. 升到高 DPI 后暴露了 Phaser 的一个裁剪缺陷：对 `fixedWidth` 的 Text 调用 `setCrop()` 时，裁剪矩形按纹理像素采样却按逻辑像素作几何宽度；在 resolution=4 时只采样 1/4 纹理并拉大 4 倍（正文变成巨大残缺字）。因此高分辨率正文不能使用 `setCrop`。
+4. 另发现：在 canvas 的 `pointerdown` 处理里同步调用隐藏 `<input type=file>.click()`，文件选择器会被浏览器吞掉（`navigator.userActivation.isActive` 为 true 也不生效）；延后一个任务再调用才稳定。
+
+**修复**：
+
+- 新增纯常量模块 `src/constants.ts`：逻辑 `GAME_WIDTH/GAME_HEIGHT=640×360`，`RENDER_SCALE=3`，画布后端改为 `1920×1080`；`src/config.ts` 使用新尺寸并保留常量重导出。UI/相机模块只从 `constants.ts` 取常量，避免 `config.ts ↔ UI` 的模块求值循环。
+- 新增 `src/utils/camera.ts#setupLogicalCamera`：Title / Battle / Ending / GameOver / Boot 相机 `zoom=RENDER_SCALE` 并偏移 scroll，使 0..640 × 0..360 逻辑世界仍铺满画面；Overworld 相机 zoom 从 2 改为 `2 × RENDER_SCALE = 6`，保持原来的 320×180 可见世界与角色相对大小。
+- `pinToScreen` 按 `RENDER_SCALE` 换算（逻辑屏幕坐标 → 画布像素 ×3），DialoguePanel / PauseMenu 文字分辨率改用 `UI_TEXT_RESOLUTION=4`；`uiTextStyle` 所有字号统一高分辨率纹理；Overworld 世界坐标 6px 提示与触控按钮文字使用 6× 纹理。
+- 触控控件坐标改用 640×360 逻辑尺寸，并按相机 zoom 与 `RENDER_SCALE` 换算；Battle 触控层的四分区与高亮不再使用 `setScrollFactor(0)`（固定相机下无必要且会错位）；战斗菜单/日志/提示的 scrollFactor 同步清理。Overworld 触摸 E 按钮与全屏推进区重叠的问题用 160ms 去抖修复。
+- 对话正文不再裁切：`fontSize` 从 14px 动态缩小到 8px 适配最大面板高度，当前 55 个节点的全部正文均可完整显示；已逐节点跑通主线与所有分支。
+- 暂停菜单“导入 JSON 存档”改为 `window.setTimeout(() => input.click(), 0)`，让文件选择器在 pointerdown 结束后打开；鼠标与触摸均可靠。
+- 测试更新：`tests/text-style.test.ts`（高分辨率纹理与 pin 数学）；新增 `tests/high-dpi-render.test.ts`（常量倍率与逻辑相机偏移）。
+
+**复测（最终 build）**：
+
+- 画布实际 `canvas.width/height = 1920×1080`；1470×900@DPR2、1920×1080@DPR1、1280×720 的标题 / 开场对话 / 暂停菜单 / 战斗 / 结局截图复查：文字清晰、布局无漂移。截图：`qa-temp/hidpi2-dpr2-1470x900-title.png`、`qa-temp/hidpi3-dpr2-1470-opening.png`、`qa-temp/hidpi3-dpr2-1470-menu.png`、`qa-temp/e2e-playthrough/04-boss-battle.png`、`qa-temp/e2e-playthrough/17-ending.png`。
+- 6 个 E2E 脚本复跑全部通过（94 条通过断言）：`e2e-final` 12、`e2e-battle` 12、`e2e-systems` 21、`e2e-map-portals` 15、`e2e-playthrough` 21、`e2e-branches` 13；日志见 `/tmp/e2e-*-hi*.log`。
+- 单元测试 26 个文件 / 331 个用例全部通过；`typecheck`、`lint`（0 error）、`validate:data`、`build` 均通过。
+- 844×390 触摸上下文再次冒烟通过（触控开始游戏、推进对话、B 按钮进入 `demo_forest`）；触控摇杆/按钮位置正常，无页面错误。
+
+**说明**：背景图与角色立绘仍为低分辨率像素素材，按像素画风格放大；这次修复解决的是“UI 与文字在浏览器里被放大成马赛克/发虚”的问题。若要让整张地图背景也达到现代插画清晰度，需要另补高分辨率美术资源，不属于本次渲染修复范围。

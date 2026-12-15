@@ -1,6 +1,6 @@
 import type { Scene } from 'phaser';
 import { SettingsSystem, type GameSettings } from '../systems/settings-system';
-import { GAME_WIDTH, GAME_HEIGHT } from '../config';
+import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
 import { pinToScreen, uiTextStyle } from './text-style';
 
 const PANEL_WIDTH = 180;

@@ -1,6 +1,6 @@
 import type { Scene } from 'phaser';
 import type { InventorySystem } from '../systems/inventory-system';
-import { GAME_WIDTH, GAME_HEIGHT } from '../config';
+import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
 import { pinToScreen, uiTextStyle } from './text-style';
 
 export const SLOT_SIZE = 18;

@@ -1,6 +1,7 @@
 import { Scene } from 'phaser';
 import type { DialogueNode, DialogueOption } from '../types/dialogue';
-import { pinToScreen, uiTextStyle } from './text-style';
+import { pinToScreen, uiTextStyle, UI_TEXT_RESOLUTION } from './text-style';
+import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
 import { SettingsSystem } from '../systems/settings-system';
 
 type SelectCallback = (optionIndex: number) => void;
@@ -158,8 +159,8 @@ export class DialoguePanel {
   }
 
   private computeAndApplyLayout(text: string, options: DialogueOption[]): void {
-    const width = this.scene.cameras.main.width;
-    const height = this.scene.cameras.main.height;
+    const width = GAME_WIDTH;
+    const height = GAME_HEIGHT;
 
     const panelW = Math.min(PANEL_MAX_WIDTH, width - PANEL_MARGIN_X * 2);
     const panelX = Math.round((width - panelW) / 2);
@@ -172,11 +173,11 @@ export class DialoguePanel {
 
     let bestFont = BODY_FONT_SIZE;
     let textHeight = 0;
-    for (let size = BODY_FONT_SIZE; size >= 9; size--) {
+    for (let size = BODY_FONT_SIZE; size >= 8; size--) {
       this.measureText.setStyle(
         uiTextStyle({
           fontSize: size + 'px',
-          resolution: 1,
+          resolution: UI_TEXT_RESOLUTION,
           color: '#eeeeee',
           fixedWidth: bodyWidth,
           wordWrap: { width: bodyWidth, useAdvancedWrap: true },
@@ -186,7 +187,7 @@ export class DialoguePanel {
       );
       this.measureText.setText(text);
       const h = this.measureText.height;
-      if (h <= maxTextH || size === 9) {
+      if (h <= maxTextH || size === 8) {
         bestFont = size;
         textHeight = h;
         break;
@@ -196,7 +197,7 @@ export class DialoguePanel {
     this.bodyText.setStyle(
       uiTextStyle({
         fontSize: bestFont + 'px',
-        resolution: 1,
+        resolution: UI_TEXT_RESOLUTION,
         color: '#eeeeee',
         fixedWidth: bodyWidth,
         wordWrap: { width: bodyWidth, useAdvancedWrap: true },
@@ -212,12 +213,11 @@ export class DialoguePanel {
     const panelH = Math.round(Math.min(PANEL_MAX_HEIGHT, Math.max(PANEL_MIN_HEIGHT, requiredH)));
     const panelY = height - panelH - PANEL_MARGIN_BOTTOM;
 
-    // If content still exceeds the max height after font shrinking, keep the
-    // panel at max height and clip the text with a crop rather than spilling
-    // below the viewport.
-    const maxBodyBottom = panelY + panelH - PANEL_PADDING - optionAreaH - 4;
-    this.bodyText.setCrop(0, 0, bodyWidth, Math.max(0, maxBodyBottom - (panelY + bodyStartOffset)));
-
+    // NOTE: do not crop high-resolution Text in Phaser. batchTexture treats the
+    // crop rect as texture pixels and uses it directly as geometry width, so a
+    // cropped Text at resolution N is drawn N× too large (and samples only 1/N
+    // of the texture). The loop above shrinks down to 8px to fit instead; all
+    // current dialogue fits without cropping.
     const bodyX = panelX + PANEL_PADDING + portraitOffset;
     const bodyY = panelY + bodyStartOffset;
     const optionStartY = Math.min(panelY + optionsStartOffset, panelY + panelH - PANEL_PADDING - optionAreaH + 4);
@@ -298,7 +298,7 @@ export class DialoguePanel {
 
     this.nameText = this.scene.add.text(32, 240, '', uiTextStyle({
       fontSize: NAME_FONT_SIZE + 'px',
-      resolution: 1,
+      resolution: UI_TEXT_RESOLUTION,
       color: '#ffe08a',
       padding: { x: 0, y: 0 },
       fontStyle: 'bold',
@@ -306,7 +306,7 @@ export class DialoguePanel {
 
     this.bodyText = this.scene.add.text(32, 260, '', uiTextStyle({
       fontSize: BODY_FONT_SIZE + 'px',
-      resolution: 1,
+      resolution: UI_TEXT_RESOLUTION,
       color: '#eeeeee',
       wordWrap: { width: 560, useAdvancedWrap: true },
       lineSpacing: BODY_LINE_SPACING,
@@ -315,7 +315,7 @@ export class DialoguePanel {
 
     this.continueHint = this.scene.add.text(608, 340, '▶ E / 空格 继续', uiTextStyle({
       fontSize: HINT_FONT_SIZE + 'px',
-      resolution: 1,
+      resolution: UI_TEXT_RESOLUTION,
       color: '#9aa7bd',
       padding: { y: 1 },
     }));
@@ -343,7 +343,7 @@ export class DialoguePanel {
 
     this.measureText = this.scene.add.text(0, 0, '', uiTextStyle({
       fontSize: BODY_FONT_SIZE + 'px',
-      resolution: 1,
+      resolution: UI_TEXT_RESOLUTION,
       color: '#eeeeee',
       padding: { x: 0, y: 0 },
     }));
@@ -451,7 +451,7 @@ export class DialoguePanel {
       if (i === 0) {
         this.cursor = this.scene.add.text(optionX, y, '▶', uiTextStyle({
           fontSize: OPTION_FONT_SIZE + 'px',
-          resolution: 1,
+          resolution: UI_TEXT_RESOLUTION,
           color: '#ffe08a',
           padding: { x: 0, y: 0 },
         }));
@@ -462,7 +462,7 @@ export class DialoguePanel {
       const textWidth = panelX + panelW - PANEL_PADDING - textX;
       const text = this.scene.add.text(textX, y, opt.text, uiTextStyle({
         fontSize: OPTION_FONT_SIZE + 'px',
-        resolution: 1,
+        resolution: UI_TEXT_RESOLUTION,
         color: i === 0 ? '#ffe08a' : '#cccccc',
         padding: { x: 0, y: 0 },
         fixedWidth: textWidth,

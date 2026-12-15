@@ -1,5 +1,7 @@
 import { Scene } from 'phaser';
 import { uiTextStyle } from '../ui/text-style';
+import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
+import { setupLogicalCamera } from '../utils/camera';
 
 interface GameOverData {
   returnScene?: string;
@@ -14,13 +16,14 @@ export class GameOverScene extends Scene {
   }
 
   create(data?: GameOverData): void {
+    setupLogicalCamera(this);
     this.returnScene = this.sanitizeReturnScene(data?.returnScene);
     this.transitionStarted = false;
     this.cameras.main.setBackgroundColor('#1a0505');
 
     const titleText = this.add.text(
-      this.cameras.main.width / 2,
-      this.cameras.main.height / 2 - 20,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 20,
       '陨落',
       uiTextStyle({
         fontSize: '20px',
@@ -30,8 +33,8 @@ export class GameOverScene extends Scene {
     titleText.setOrigin(0.5);
 
     const subtitleText = this.add.text(
-      this.cameras.main.width / 2,
-      this.cameras.main.height / 2 + 10,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 10,
       '按 R 重试  按 T 返回标题',
       uiTextStyle({
         fontSize: '7px',

@@ -1,5 +1,6 @@
 import { Scene } from 'phaser';
 import { uiTextStyle } from '../ui/text-style';
+import { RENDER_SCALE } from '../constants';
 
 export interface NPCConfig {
   id: string;
@@ -71,6 +72,7 @@ export class NPC extends Phaser.GameObjects.Sprite {
   private createInteractPrompt(): void {
     const prompt = this.scene.add.text(this.x, this.y - 18, '按 E 对话', uiTextStyle({
       fontSize: '6px',
+      resolution: RENDER_SCALE * 2,
       color: '#ffff00',
       backgroundColor: '#00000088',
       padding: { x: 2, y: 1 },

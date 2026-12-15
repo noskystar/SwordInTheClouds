@@ -1,6 +1,7 @@
 import type { Scene } from 'phaser';
 import { uiTextStyle } from './text-style';
 import { isTouchDevice } from '../utils/device';
+import { GAME_WIDTH, GAME_HEIGHT, RENDER_SCALE } from '../constants';
 
 export class TouchControls {
   static createIfTouch(
@@ -47,24 +48,23 @@ export class TouchControls {
     this.scene.scale.on('resize', this.onResize, this);
   }
 
-  /** Convert desired screen position to scrollFactor=0 element position that works with any zoom */
+  /**
+   * 把 640×360 逻辑屏幕坐标换算为 scrollFactor=0 元素的世界坐标。
+   * 画布后端是 RENDER_SCALE 倍逻辑分辨率，相机 zoom 也会缩放这些元素，
+   * 因此先乘 RENDER_SCALE 再按 zoom 反算；Overworld 的 zoom 为 2*RENDER_SCALE。
+   */
   private toScrollFactorPos(screenX: number, screenY: number): { x: number; y: number } {
     const cam = this.scene.cameras.main;
     const zoom = cam.zoom || 1;
-    const W = cam.width;
-    const H = cam.height;
-    // When zoom != 1, Phaser offsets scrollFactor=0 elements by (W - W/zoom)/2
-    const offsetX = (W - W / zoom) * 0.5;
-    const offsetY = (H - H / zoom) * 0.5;
     return {
-      x: Math.round(screenX / zoom + offsetX),
-      y: Math.round(screenY / zoom + offsetY),
+      x: Math.round(cam.centerX + (screenX * RENDER_SCALE - cam.centerX) / zoom),
+      y: Math.round(cam.centerY + (screenY * RENDER_SCALE - cam.centerY) / zoom),
     };
   }
 
   private createControls(): void {
-    const W = this.scene.cameras.main.width;
-    const H = this.scene.cameras.main.height;
+    const W = GAME_WIDTH;
+    const H = GAME_HEIGHT;
 
     const jRadius = Math.round(H * 0.08);
     const jBase = this.toScrollFactorPos(W * 0.12, H * 0.86);
@@ -108,8 +108,10 @@ export class TouchControls {
 
     // Dialogue advance zone
     const advPos = this.toScrollFactorPos(W * 0.7, H * 0.5);
-    const advSize = this.toScrollFactorPos(W * 0.6, H);
-    this.advZone = this.scene.add.rectangle(advPos.x, advPos.y, advSize.x, advSize.y, 0x000000, 0.001);
+    const zoom = this.scene.cameras.main.zoom || 1;
+    const advWidth = (W * 0.6 * RENDER_SCALE) / zoom;
+    const advHeight = (H * RENDER_SCALE) / zoom;
+    this.advZone = this.scene.add.rectangle(advPos.x, advPos.y, advWidth, advHeight, 0x000000, 0.001);
     this.advZone.setScrollFactor(0);
     this.advZone.setDepth(100);
     this.advZone.setInteractive({ useHandCursor: false });
@@ -140,6 +142,7 @@ export class TouchControls {
       fontSize: fontSize + 'px',
       color: '#ffffff',
       fontStyle: 'bold',
+      resolution: RENDER_SCALE * 2,
     }));
     text.setOrigin(0.5);
     text.setScrollFactor(0);
@@ -149,6 +152,7 @@ export class TouchControls {
     const descEl = this.scene.add.text(x, y + r + 10, desc, uiTextStyle({
       fontSize: Math.max(12, Math.round(fontSize * 0.55)) + 'px',
       color: '#cccccc',
+      resolution: RENDER_SCALE * 2,
     }));
     descEl.setOrigin(0.5);
     descEl.setScrollFactor(0);
@@ -182,8 +186,9 @@ export class TouchControls {
   }
 
   private onResize(gameSize: Phaser.Structs.Size): void {
-    const W = gameSize.width;
-    const H = gameSize.height;
+    void gameSize;
+    const W = GAME_WIDTH;
+    const H = GAME_HEIGHT;
 
     const jBase = this.toScrollFactorPos(W * 0.12, H * 0.86);
     const jRadius = Math.round(H * 0.08);
@@ -219,16 +224,21 @@ export class TouchControls {
 
     if (this.advZone) {
       const advPos = this.toScrollFactorPos(W * 0.7, H * 0.5);
-      const advSize = this.toScrollFactorPos(W * 0.6, H);
+      const zoom = this.scene.cameras.main.zoom || 1;
+      const advWidth = (W * 0.6 * RENDER_SCALE) / zoom;
+      const advHeight = (H * RENDER_SCALE) / zoom;
       this.advZone.setPosition(advPos.x, advPos.y);
-      this.advZone.setSize(advSize.x, advSize.y);
+      this.advZone.setSize(advWidth, advHeight);
     }
   }
 
   private updateKnob(px: number, py: number): void {
-    // Pointer coordinates are screen-space; the joystick lives in zoom-
-    // compensated scrollFactor=0 space, so convert before comparing.
-    const pos = this.toScrollFactorPos(px, py);
+    // Pointer 坐标是画布后端像素（1920×1080）；摇杆在 640×360 逻辑屏幕
+    // 经 zoom 换算后的 scrollFactor=0 世界里，先还原到逻辑屏幕再比较。
+    const cam = this.scene.cameras.main;
+    const logicalX = (px * GAME_WIDTH) / cam.width;
+    const logicalY = (py * GAME_HEIGHT) / cam.height;
+    const pos = this.toScrollFactorPos(logicalX, logicalY);
     const dx = pos.x - this.joystickCenter.x;
     const dy = pos.y - this.joystickCenter.y;
     const dist = Math.sqrt(dx * dx + dy * dy);

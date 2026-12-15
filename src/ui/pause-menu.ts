@@ -8,8 +8,8 @@ import type { SettingsSystem } from '../systems/settings-system';
 import type { PlayerProfile } from '../systems/player-profile';
 import type { ItemData, CraftingRecipe } from '../types/inventory';
 import type { DialogueData } from '../types/dialogue';
-import { GAME_WIDTH, GAME_HEIGHT } from '../config';
-import { pinToScreen, uiTextStyle } from './text-style';
+import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
+import { pinToScreen, uiTextStyle, UI_TEXT_RESOLUTION } from './text-style';
 import { ITEM_CATALOG, CRAFTING_RECIPES } from '../data/item-catalog';
 import { CraftingSystem } from '../systems/crafting-system';
 import { getRealmDisplay, getSwordHeartRank } from '../systems/player-profile';
@@ -187,7 +187,7 @@ export class PauseMenu extends Phaser.GameObjects.Container {
       const text = this.scene.add.text(x + TAB_W / 2, TAB_Y + TAB_H / 2, TABS[i], uiTextStyle({
         fontSize: '11px',
         color: '#aab4c7',
-        resolution: 1,
+        resolution: UI_TEXT_RESOLUTION,
         padding: { x: 0, y: 0 },
       }));
       text.setOrigin(0.5);
@@ -209,7 +209,7 @@ export class PauseMenu extends Phaser.GameObjects.Container {
     const footer = this.scene.add.text(GAME_WIDTH / 2, 345, 'Tab / ←→ 切换页签    ↑↓ 选择    Enter 确认    Esc 关闭', uiTextStyle({
       fontSize: '9px',
       color: '#74819a',
-      resolution: 1,
+      resolution: UI_TEXT_RESOLUTION,
       padding: { x: 0, y: 0 },
     }));
     footer.setOrigin(0.5, 0);
@@ -252,7 +252,7 @@ export class PauseMenu extends Phaser.GameObjects.Container {
     const style = uiTextStyle({
       fontSize: size + 'px',
       color,
-      resolution: 1,
+      resolution: UI_TEXT_RESOLUTION,
       padding: { x: 0, y: 0 },
       ...(bold ? { fontStyle: 'bold' } : {}),
       ...(wrapWidth ? { wordWrap: { width: wrapWidth, useAdvancedWrap: true } } : {}),
@@ -940,7 +940,11 @@ export class PauseMenu extends Phaser.GameObjects.Container {
       };
       reader.readAsText(file);
     });
-    input.click();
+    // Defer out of the canvas pointerdown handler: calling input.click()
+    // synchronously from there can be swallowed by the browser (canvas
+    // pointer capture / preventDefault), while the deferred click reliably
+    // opens the picker for both mouse and touch.
+    window.setTimeout(() => input.click(), 0);
   }
 
   // ---------------------------------------------------------- input & open

@@ -2,6 +2,8 @@ import { Scene } from 'phaser';
 import { ENDINGS } from '../systems/ending-system';
 import type { EndingType } from '../types/ending';
 import { uiTextStyle } from '../ui/text-style';
+import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
+import { setupLogicalCamera } from '../utils/camera';
 
 interface EndingSceneData {
   endingId: EndingType;
@@ -47,11 +49,12 @@ export class EndingScene extends Scene {
   }
 
   create(data?: EndingSceneData): void {
+    setupLogicalCamera(this);
     this.endingId = this.sanitizeEndingId(data?.endingId);
     const ending = ENDINGS.find((e) => e.id === this.endingId);
     const isHidden = ending?.condition.hidden ?? false;
-    const width = this.cameras.main.width;
-    const height = this.cameras.main.height;
+    const width = GAME_WIDTH;
+    const height = GAME_HEIGHT;
 
     this.cameras.main.setBackgroundColor(ENDING_BG_COLORS[this.endingId]);
     this.cameras.main.fadeIn(900, 0, 0, 0);

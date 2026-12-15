@@ -1,6 +1,6 @@
 import { Scene } from 'phaser';
 import { QuestSystem } from '../systems/quest-system';
-import { GAME_WIDTH } from '../config';
+import { GAME_WIDTH } from '../constants';
 import { pinToScreen, uiTextStyle } from './text-style';
 import {
   getQuestDisplayInfo,

@@ -1,48 +1,30 @@
 import type { Scene } from 'phaser';
+import { RENDER_SCALE } from '../constants';
 
 export const UI_FONT_FAMILY = '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif';
-export const UI_TEXT_RESOLUTION = 4;
+/** 画布后端是 3× 逻辑分辨率；文字纹理再略超采样，保证任何窗口/DPR 下都锐利。 */
+export const UI_TEXT_RESOLUTION = RENDER_SCALE + 1;
 
 type TextStyle = Phaser.Types.GameObjects.Text.TextStyle;
 
-function parseFontSize(fontSize: TextStyle['fontSize']): number {
-  if (typeof fontSize === 'number') {
-    return fontSize;
-  }
-  if (typeof fontSize === 'string') {
-    const pxMatch = fontSize.match(/^(\d+(?:\.\d+)?)px$/);
-    if (pxMatch) {
-      return parseFloat(pxMatch[1]);
-    }
-  }
-  return 0;
-}
-
-function resolveResolution(fontSize: TextStyle['fontSize']): number {
-  const size = parseFontSize(fontSize);
-  if (size >= 16) return 4;
-  if (size >= 12) return 2; // force at least 2x to prevent small text blur
-  return 1;
-}
-
 export function uiTextStyle(style: TextStyle): TextStyle {
-  const baseResolution = resolveResolution(style.fontSize);
   return {
     fontFamily: UI_FONT_FAMILY,
     padding: { y: 1 },
     ...style,
-    resolution: 'resolution' in style ? style.resolution : baseResolution,
+    // High-DPI 渲染下，小字号（9–14px）之前用 1× 纹理会被放大成马赛克；
+    // 所有字号统一使用高分辨率纹理，小字才真正看得清。
+    resolution: 'resolution' in style ? style.resolution : UI_TEXT_RESOLUTION,
   };
 }
 
 /**
  * Pins a top-level UI container to screen space under any camera zoom.
  *
- * scrollFactor=0 objects ignore camera scroll but are STILL scaled by camera
- * zoom (anchored at the camera center), so we counter-scale by 1/zoom and map
- * the intended screen position into world space with:
- *   world = center + (screen - center) / zoom
- * After pinning, the container's local coordinates map 1:1 to screen pixels.
+ * 布局仍使用 640×360 逻辑坐标；在 RENDER_SCALE 高分辨率画布上，
+ * 逻辑屏幕坐标 (screenX, screenY) 要落到画布像素 RENDER_SCALE 倍处。
+ * scrollFactor=0 对象会被相机 zoom 缩放，所以容器反缩放 RENDER_SCALE/zoom，
+ * 世界位置取 center + (screen*RENDER_SCALE - center)/zoom。
  */
 export function pinToScreen(
   scene: Scene,
@@ -50,12 +32,12 @@ export function pinToScreen(
   screenX: number,
   screenY: number,
 ): void {
-  const camera = scene.cameras.main;
-  const zoom = camera.zoom || 1;
-  container.setScrollFactor(0);
-  container.setScale(1 / zoom);
-  container.setPosition(
-    camera.centerX + (screenX - camera.centerX) / zoom,
-    camera.centerY + (screenY - camera.centerY) / zoom,
-  );
-}
+    const camera = scene.cameras.main;
+    const zoom = camera.zoom || 1;
+    container.setScrollFactor(0);
+    container.setScale(RENDER_SCALE / zoom);
+    container.setPosition(
+      camera.centerX + (screenX * RENDER_SCALE - camera.centerX) / zoom,
+      camera.centerY + (screenY * RENDER_SCALE - camera.centerY) / zoom,
+    );
+  }

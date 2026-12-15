@@ -1,4 +1,6 @@
 import { Scene } from 'phaser';
+import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
+import { setupLogicalCamera } from '../utils/camera';
 
 export class BootScene extends Scene {
   constructor() {
@@ -6,6 +8,7 @@ export class BootScene extends Scene {
   }
 
   preload(): void {
+    setupLogicalCamera(this);
     this.createLoadingBar();
 
     // === Backgrounds ===
@@ -145,8 +148,8 @@ export class BootScene extends Scene {
   private createLoadingBar(): void {
     const width = 100;
     const height = 10;
-    const x = this.cameras.main.width / 2 - width / 2;
-    const y = this.cameras.main.height / 2 - height / 2;
+    const x = GAME_WIDTH / 2 - width / 2;
+    const y = GAME_HEIGHT / 2 - height / 2;
 
     const progressBox = this.add.graphics();
     progressBox.fillStyle(0x222222, 0.8);

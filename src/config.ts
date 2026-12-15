@@ -4,14 +4,23 @@ import { OverworldScene } from './scenes/overworld-scene';
 import { BattleScene } from './scenes/battle-scene';
 import { GameOverScene } from './scenes/gameover-scene';
 import { EndingScene } from './scenes/ending-scene';
+import {
+  RENDER_WIDTH,
+  RENDER_HEIGHT,
+} from './constants';
 
-export const GAME_WIDTH = 640;
-export const GAME_HEIGHT = 360;
+export {
+  GAME_WIDTH,
+  GAME_HEIGHT,
+  RENDER_SCALE,
+  RENDER_WIDTH,
+  RENDER_HEIGHT,
+} from './constants';
 
 export const gameConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
+  width: RENDER_WIDTH,
+  height: RENDER_HEIGHT,
   backgroundColor: '#1a1a2e',
   pixelArt: true,
   antialias: false,
@@ -23,8 +32,8 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: GAME_WIDTH,
-    height: GAME_HEIGHT,
+    width: RENDER_WIDTH,
+    height: RENDER_HEIGHT,
     min: {
       width: 320,
       height: 180,

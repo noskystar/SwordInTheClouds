@@ -3,6 +3,8 @@ import { SaveSystem } from '../systems/save-system';
 import { SettingsSystem } from '../systems/settings-system';
 import { SettingsPanel } from '../ui/settings-panel';
 import { uiTextStyle } from '../ui/text-style';
+import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
+import { setupLogicalCamera } from '../utils/camera';
 
 interface MenuItem {
   label: string;
@@ -24,6 +26,7 @@ export class TitleScene extends Scene {
   }
 
   create(): void {
+    setupLogicalCamera(this);
     this.cameras.main.fadeIn(500, 0, 0, 0);
 
     this.settingsSystem = new SettingsSystem();
@@ -39,28 +42,28 @@ export class TitleScene extends Scene {
     const hasBgTexture = this.textures.exists('bg_title');
     if (hasBgTexture) {
       const bg = this.add.image(
-        this.cameras.main.width / 2,
-        this.cameras.main.height / 2,
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
         'bg_title'
       );
-      bg.setDisplaySize(this.cameras.main.width, this.cameras.main.height);
+      bg.setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
       bg.setOrigin(0.5);
       bg.setDepth(0);
     } else {
       // Procedural fallback: dark gradient with subtle grid
       const gfx = this.add.graphics();
       gfx.fillGradientStyle(0x0a0a1a, 0x0a0a1a, 0x1a1a3e, 0x1a1a3e, 1);
-      gfx.fillRect(0, 0, this.cameras.main.width, this.cameras.main.height);
+      gfx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
       // Subtle grid lines
       gfx.lineStyle(1, 0x2a2a4a, 0.15);
-      for (let x = 0; x < this.cameras.main.width; x += 20) {
+      for (let x = 0; x < GAME_WIDTH; x += 20) {
         gfx.moveTo(x, 0);
-        gfx.lineTo(x, this.cameras.main.height);
+        gfx.lineTo(x, GAME_HEIGHT);
       }
-      for (let y = 0; y < this.cameras.main.height; y += 20) {
+      for (let y = 0; y < GAME_HEIGHT; y += 20) {
         gfx.moveTo(0, y);
-        gfx.lineTo(this.cameras.main.width, y);
+        gfx.lineTo(GAME_WIDTH, y);
       }
       gfx.strokePath();
       gfx.setDepth(0);
@@ -70,8 +73,8 @@ export class TitleScene extends Scene {
 
     // Dark ink-wash panel so the title and menu stay readable over the bright painting.
     const panel = this.add.rectangle(
-      this.cameras.main.width / 2,
-      this.cameras.main.height / 2 + 6,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 6,
       430,
       244,
       0x070c18,
@@ -81,8 +84,8 @@ export class TitleScene extends Scene {
 
     // Title
     const titleText = this.add.text(
-      this.cameras.main.width / 2,
-      this.cameras.main.height / 2 - 70,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 70,
       '云深不知剑',
       uiTextStyle({
         fontSize: '32px',
@@ -97,8 +100,8 @@ export class TitleScene extends Scene {
 
     // Tagline
     const subtitleText = this.add.text(
-      this.cameras.main.width / 2,
-      this.cameras.main.height / 2 - 42,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 42,
       '我转生成了剑宗小师妹，但全门派都是反派？',
       uiTextStyle({
         fontSize: '10px',
@@ -109,8 +112,8 @@ export class TitleScene extends Scene {
     subtitleText.setOrigin(0.5);
 
     const controlHint = this.add.text(
-      this.cameras.main.width / 2,
-      this.cameras.main.height / 2 - 23,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 23,
       '—— 方向键 / WASD 选择 · Enter 确认 ——',
       uiTextStyle({
         fontSize: '9px',
@@ -121,8 +124,8 @@ export class TitleScene extends Scene {
     controlHint.setOrigin(0.5);
 
     const footer = this.add.text(
-      this.cameras.main.width / 2,
-      this.cameras.main.height - 16,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT - 16,
       '第一章 · 暗流涌动 · 终章抉择',
       uiTextStyle({
         fontSize: '8px',
@@ -169,13 +172,13 @@ export class TitleScene extends Scene {
       },
     ];
 
-    const startY = this.cameras.main.height / 2 + 10;
+    const startY = GAME_HEIGHT / 2 + 10;
     const gap = 28;
 
     for (let i = 0; i < this.menuData.length; i++) {
       const item = this.menuData[i];
       const text = this.add.text(
-        this.cameras.main.width / 2,
+        GAME_WIDTH / 2,
         startY + i * gap,
         item.label,
         uiTextStyle({

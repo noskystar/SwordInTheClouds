@@ -30,6 +30,7 @@ import { TouchControls } from '../ui/touch-controls';
 import { pinToScreen, uiTextStyle } from '../ui/text-style';
 import { QuestTrackerHUD } from '../ui/quest-tracker-hud';
 import { DirectionArrow } from '../ui/direction-arrow';
+import { RENDER_SCALE } from '../constants';
 import questsData from '../data/quests.json';
 import { ITEM_CATALOG } from '../data/item-catalog';
 import gateMap from '../data/maps/gate.json';
@@ -707,7 +708,9 @@ export class OverworldScene extends Scene {
   private setupCamera(): void {
     this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
-    this.cameras.main.setZoom(2);
+    // 画布后端提升了 RENDER_SCALE 倍；保持 320×180 的可见世界不变，
+    // 玩家/地块每个逻辑像素仍然映射到 RENDER_SCALE 个画布像素。
+    this.cameras.main.setZoom(2 * RENDER_SCALE);
   }
 
   private setupCollisions(): void {
@@ -849,6 +852,7 @@ export class OverworldScene extends Scene {
 
           const prompt = this.add.text(cx, cy - 18, promptText, uiTextStyle({
             fontSize: '6px',
+            resolution: RENDER_SCALE * 2,
             color: zoneState?.status === 'available' ? '#ffffff' : '#ffcc77',
             stroke: '#000000',
             strokeThickness: 2,
@@ -1169,6 +1173,7 @@ export class OverworldScene extends Scene {
     }
     const hint = this.add.text(this.player.x, this.player.y - 24, text, {
       fontSize: '6px',
+      resolution: RENDER_SCALE * 2,
       color: '#ffaa44',
       stroke: '#000000',
       strokeThickness: 2,

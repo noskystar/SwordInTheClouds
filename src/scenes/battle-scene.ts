@@ -11,6 +11,8 @@ import itemsData from '../data/items.json';
 import { uiTextStyle } from '../ui/text-style';
 import { isTouchDevice } from '../utils/device';
 import type { ItemEffect } from '../types/inventory';
+import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
+import { setupLogicalCamera } from '../utils/camera';
 
 export interface BattleItem {
   itemId: string;
@@ -108,6 +110,7 @@ export class BattleScene extends Scene {
   }
 
   create(data: BattleSceneData): void {
+    setupLogicalCamera(this);
     this.resetSceneState();
     this.availableItems = (data.battleItems ?? []).map((item) => ({ ...item }));
     this.returnScene = data.returnScene ?? 'OverworldScene';
@@ -123,8 +126,8 @@ export class BattleScene extends Scene {
     // Show battle background
     const bgKey = this.getBackgroundKey(data.battleGroupId);
     if (this.textures.exists(bgKey)) {
-      const bg = this.add.image(this.cameras.main.width / 2, this.cameras.main.height / 2, bgKey);
-      bg.setDisplaySize(this.cameras.main.width, this.cameras.main.height);
+      const bg = this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, bgKey);
+      bg.setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
       bg.setOrigin(0.5);
       bg.setDepth(0);
     } else {
@@ -159,7 +162,7 @@ export class BattleScene extends Scene {
 
     // Show control hint briefly at battle start
     this.controlHint = this.add.text(
-      this.cameras.main.width / 2,
+      GAME_WIDTH / 2,
       78,
       '方向键选择  ·  空格/回车确认  ·  Esc 取消',
       uiTextStyle({
@@ -170,7 +173,6 @@ export class BattleScene extends Scene {
     );
     this.controlHint.setOrigin(0.5);
     this.controlHint.setDepth(20);
-    this.controlHint.setScrollFactor(0);
     const hint = this.controlHint;
     this.time.delayedCall(4000, () => {
       if (!hint.active) return;
@@ -245,12 +247,11 @@ export class BattleScene extends Scene {
   }
 
   private createTouchControls(): void {
-    const W = this.cameras.main.width;
-    const H = this.cameras.main.height;
+    const W = GAME_WIDTH;
+    const H = GAME_HEIGHT;
 
     this.touchOverlay = this.add.container(0, 0);
     this.touchOverlay.setDepth(50);
-    this.touchOverlay.setScrollFactor(0);
     this.touchOverlay.setVisible(false);
 
     // More visible semi-transparent backgrounds for each zone
@@ -259,28 +260,24 @@ export class BattleScene extends Scene {
     // Upper-left: previous / up
     const upZone = this.add.rectangle(W * 0.25, H * 0.25, W * 0.5, H * 0.5, 0x2244aa, zoneAlpha);
     upZone.setInteractive({ useHandCursor: false });
-    upZone.setScrollFactor(0);
     upZone.on('pointerdown', () => this.handleTouchUp());
     this.touchOverlay.add(upZone);
 
     // Lower-left: next / down
     const downZone = this.add.rectangle(W * 0.25, H * 0.75, W * 0.5, H * 0.5, 0x2244aa, zoneAlpha);
     downZone.setInteractive({ useHandCursor: false });
-    downZone.setScrollFactor(0);
     downZone.on('pointerdown', () => this.handleTouchDown());
     this.touchOverlay.add(downZone);
 
     // Lower-right: confirm
     const confirmZone = this.add.rectangle(W * 0.75, H * 0.75, W * 0.5, H * 0.5, 0x228844, zoneAlpha);
     confirmZone.setInteractive({ useHandCursor: false });
-    confirmZone.setScrollFactor(0);
     confirmZone.on('pointerdown', () => this.handleTouchConfirm());
     this.touchOverlay.add(confirmZone);
 
     // Upper-right: cancel (skill/target states only)
     const cancelZone = this.add.rectangle(W * 0.75, H * 0.25, W * 0.5, H * 0.5, 0xaa4444, zoneAlpha);
     cancelZone.setInteractive({ useHandCursor: false });
-    cancelZone.setScrollFactor(0);
     cancelZone.on('pointerdown', () => this.handleTouchCancel());
     this.touchOverlay.add(cancelZone);
 
@@ -294,25 +291,21 @@ export class BattleScene extends Scene {
     const upHint = this.add.text(W * 0.25, H * 0.25, '▲ 上', labelStyle('#88bbff'));
     upHint.setOrigin(0.5);
     upHint.setAlpha(0.75);
-    upHint.setScrollFactor(0);
     this.touchOverlay.add(upHint);
 
     const downHint = this.add.text(W * 0.25, H * 0.75, '▼ 下', labelStyle('#88bbff'));
     downHint.setOrigin(0.5);
     downHint.setAlpha(0.75);
-    downHint.setScrollFactor(0);
     this.touchOverlay.add(downHint);
 
     const confirmHint = this.add.text(W * 0.75, H * 0.75, '● 确认', labelStyle('#88ffaa'));
     confirmHint.setOrigin(0.5);
     confirmHint.setAlpha(0.75);
-    confirmHint.setScrollFactor(0);
     this.touchOverlay.add(confirmHint);
 
     const cancelHint = this.add.text(W * 0.75, H * 0.25, '✕ 取消', labelStyle('#ff8888'));
     cancelHint.setOrigin(0.5);
     cancelHint.setAlpha(0.6);
-    cancelHint.setScrollFactor(0);
     this.touchOverlay.add(cancelHint);
   }
 
@@ -419,7 +412,6 @@ export class BattleScene extends Scene {
     this.menuContainer = this.add.container(320, 297);
     this.menuContainer.setVisible(false);
     this.menuContainer.setDepth(10);
-    this.menuContainer.setScrollFactor(0);
 
     const menuPanel = this.add.graphics();
     menuPanel.fillStyle(0x0d0d1a, 0.92);
@@ -480,7 +472,6 @@ export class BattleScene extends Scene {
     logPanel.fillStyle(0x000000, 0.5);
     logPanel.fillRoundedRect(16, 8, 608, 62, 4);
     logPanel.setDepth(10);
-    logPanel.setScrollFactor(0);
 
     // 每条日志一行独立 Text：单个 Text 无法逐行着色，拆行后颜色参数才真正生效
     // 坐标对齐 640x360 的日志面板 (16,8,608,62)
@@ -493,7 +484,6 @@ export class BattleScene extends Scene {
       }));
       line.setOrigin(0, 0);
       line.setDepth(11);
-      line.setScrollFactor(0);
       this.logLines.push(line);
     }
   }
@@ -807,14 +797,13 @@ export class BattleScene extends Scene {
     // Player turn screen tint
     if (!this.playerTurnTint) {
       this.playerTurnTint = this.add.rectangle(
-        this.cameras.main.width / 2,
-        this.cameras.main.height / 2,
-        this.cameras.main.width,
-        this.cameras.main.height,
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        GAME_WIDTH,
+        GAME_HEIGHT,
         0x4488ff,
         0.08
       );
-      this.playerTurnTint.setScrollFactor(0);
       this.playerTurnTint.setDepth(1);
       this.playerTurnTint.setVisible(false);
     }
