@@ -12,27 +12,27 @@ export class BootScene extends Scene {
     this.createLoadingBar();
 
     // === Backgrounds ===
-    this.load.image('bg_title', 'assets/images/backgrounds/bg_title.png');
-    this.load.image('bg_battle_forest', 'assets/images/backgrounds/bg_battle_forest.png');
-    this.load.image('bg_battle_hall', 'assets/images/backgrounds/bg_battle_hall.png');
-    this.load.image('bg_battle_cave', 'assets/images/backgrounds/bg_battle_cave.png');
+    this.load.image('bg_title', 'assets/images/backgrounds/bg_title.jpg');
+    this.load.image('bg_battle_forest', 'assets/images/backgrounds/bg_battle_forest.jpg');
+    this.load.image('bg_battle_hall', 'assets/images/backgrounds/bg_battle_hall.jpg');
+    this.load.image('bg_battle_cave', 'assets/images/backgrounds/bg_battle_cave.jpg');
     // Pixel art map backgrounds (replacing solid color tiles)
-    this.load.image('bg_gate', 'assets/images/backgrounds/bg_gate.png');
-    this.load.image('bg_main_hall', 'assets/images/backgrounds/bg_main_hall.png');
-    this.load.image('bg_disciples_housing', 'assets/images/backgrounds/bg_disciples_housing.png');
-    this.load.image('bg_back_mountain', 'assets/images/backgrounds/bg_back_mountain.png');
-    this.load.image('bg_meditation_room', 'assets/images/backgrounds/bg_meditation_room.png');
-    this.load.image('bg_yunlai_town', 'assets/images/backgrounds/bg_yunlai_town.png');
-    this.load.image('bg_library', 'assets/images/backgrounds/bg_library.png');
+    this.load.image('bg_gate', 'assets/images/backgrounds/bg_gate.jpg');
+    this.load.image('bg_main_hall', 'assets/images/backgrounds/bg_main_hall.jpg');
+    this.load.image('bg_disciples_housing', 'assets/images/backgrounds/bg_disciples_housing.jpg');
+    this.load.image('bg_back_mountain', 'assets/images/backgrounds/bg_back_mountain.jpg');
+    this.load.image('bg_meditation_room', 'assets/images/backgrounds/bg_meditation_room.jpg');
+    this.load.image('bg_yunlai_town', 'assets/images/backgrounds/bg_yunlai_town.jpg');
+    this.load.image('bg_library', 'assets/images/backgrounds/bg_library.jpg');
 
     // === Player ===
     this.load.image('player_idle', 'assets/images/characters/player/player_idle.png');
     this.load.image('player_portrait', 'assets/images/characters/player/player_portrait.png');
-    // Pixel art sprites (16x24 overworld sprites, 4-frame walk cycle 64x24)
+    // High-resolution chibi overworld sprites (art is scaled down to the old
+    // 24px logical height at runtime so world positions / collisions stay put).
     this.load.image('player_sprite', 'assets/images/characters/player/player_sprite.png');
-    this.load.spritesheet('player_walk_spritesheet', 'assets/images/characters/player/player_walk_spritesheet.png', { frameWidth: 16, frameHeight: 24 });
 
-    // === NPC overworld sprites (16x24 pixel art) ===
+    // === NPC overworld sprites (high-resolution chibi art) ===
     this.load.image('npc_master', 'assets/images/characters/npcs/npc_master_sprite.png');
     this.load.image('npc_senior_brother', 'assets/images/characters/npcs/npc_senior_brother_sprite.png');
     this.load.image('npc_second_sister', 'assets/images/characters/npcs/npc_hongxiao_sprite.png');
@@ -41,15 +41,11 @@ export class BootScene extends Scene {
     this.load.image('npc_spirit_pet', 'assets/images/characters/npcs/npc_spirit_pet_sprite.png');
     this.load.image('npc_xiaohan', 'assets/images/characters/npcs/npc_xiaohan_sprite.png');
     this.load.image('npc_hongxiao', 'assets/images/characters/npcs/npc_hongxiao_sprite.png');
-    this.load.image('npc_moyan', 'assets/images/characters/npcs/npc_disciple_sprite.png');
+    this.load.image('npc_moyan', 'assets/images/characters/npcs/npc_moyan_sprite.png');
     this.load.image('npc_baizhi', 'assets/images/characters/npcs/npc_baizhi_sprite.png');
     this.load.image('npc_xuetuan', 'assets/images/characters/npcs/npc_spirit_pet_sprite.png');
     this.load.image('npc_disciple', 'assets/images/characters/npcs/npc_disciple_sprite.png');
     this.load.image('npc_town_merchant_sprite', 'assets/images/characters/npcs/npc_town_merchant_sprite.png');
-    // Walk cycle spritesheets
-    this.load.spritesheet('npc_master_walk', 'assets/images/characters/npcs/walk/npc_master_walk.png', { frameWidth: 512, frameHeight: 512 });
-    this.load.spritesheet('npc_junior_sister_walk', 'assets/images/characters/npcs/walk/npc_junior_sister_walk.png', { frameWidth: 512, frameHeight: 512 });
-
     // === NPC Portraits (for dialogue panels) ===
     this.load.image('npc_master_portrait', 'assets/images/characters/npcs/npc_master_portrait.png');
     this.load.image('npc_senior_brother_portrait', 'assets/images/characters/npcs/npc_senior_brother_portrait.png');
@@ -109,11 +105,12 @@ export class BootScene extends Scene {
     const canvas = this.game.canvas;
     const ctx = this.game.context;
     if (ctx && 'imageSmoothingEnabled' in ctx) {
-      (ctx as CanvasRenderingContext2D).imageSmoothingEnabled = false;
+      (ctx as CanvasRenderingContext2D).imageSmoothingEnabled = true;
     }
-    canvas.style.imageRendering = 'pixelated';
-
-    this.validateSpritesheets();
+    // 高分辨率插画风格素材需要平滑缩放；pixelated 会把 1920 画布在 Retina 屏上
+    // 放大成明显色块。背景/立绘/精灵/敌人纹理也单独切到 LINEAR 过滤。
+    canvas.style.imageRendering = 'auto';
+    this.applyHighResTextureFilters();
 
     this.cameras.main.fadeOut(500, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
@@ -122,25 +119,23 @@ export class BootScene extends Scene {
   }
 
   /**
-   * Spritesheets are sliced by fixed frameWidth/frameHeight; a wrong source
-   * size silently breaks walk animations, so warn early with a clear message.
+   * The visual assets were remastered to high-resolution illustrations
+   * (1920x1080 backgrounds, 256px portraits, ~8x enemies, chibi overworld
+   * sprites). Keep the crisp graphics UI on NEAREST, but let these smooth
+   * illustrations downsample with LINEAR filtering.
    */
-  private validateSpritesheets(): void {
-    const sheets: { key: string; expectedWidth: number; expectedHeight: number }[] = [
-      { key: 'player_walk', expectedWidth: 1024, expectedHeight: 1024 },
-    ];
-
-    for (const sheet of sheets) {
-      if (!this.textures.exists(sheet.key)) {
-        console.warn(`[BootScene] Spritesheet "${sheet.key}" missing; related animations will be skipped.`);
-        continue;
-      }
-      const source = this.textures.get(sheet.key).getSourceImage() as HTMLImageElement | undefined;
-      if (source && (source.width !== sheet.expectedWidth || source.height !== sheet.expectedHeight)) {
-        console.warn(
-          `[BootScene] ${sheet.key}.png is ${source.width}x${source.height}, ` +
-            `expected ${sheet.expectedWidth}x${sheet.expectedHeight}. Walk animation may be broken.`
-        );
+  private applyHighResTextureFilters(): void {
+    for (const key of this.textures.getTextureKeys()) {
+      const isIllustration =
+        key.startsWith('bg_') ||
+        key.startsWith('enemy_') ||
+        key === 'teleport_marker' ||
+        key === 'player_sprite' ||
+        key === 'player_idle' ||
+        key === 'player_portrait' ||
+        (key.startsWith('npc_') && !key.endsWith('_walk'));
+      if (isIllustration) {
+        this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
       }
     }
   }

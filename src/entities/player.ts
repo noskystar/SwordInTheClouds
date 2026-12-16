@@ -17,18 +17,35 @@ export class Player extends Phaser.GameObjects.Sprite {
   private bobPhase = 0;
   private lastBobOffset = 0;
   private hasIdleAnim = false;
-  private hasWalkAnim = false;
 
   constructor(scene: Scene, x: number, y: number) {
     super(scene, x, y, 'player_sprite');
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
-    // Native 16x24 pixel art sprite - no display size scaling needed
+    // High-resolution chibi art: keep the old 16x24-ish world footprint by
+    // scaling to 24 world units tall. Arcade body sizes/offsets are declared in
+    // source pixels and multiplied by sprite scale, so divide them by scale to
+    // preserve the same 10x10 world hitbox as the old 16x24 sprite.
+    const source = this.scene.textures.get('player_sprite').getSourceImage() as { width: number; height: number };
+    const scale = 24 / source.height;
+    this.setScale(scale);
+
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(10, 10);
-    body.setOffset(3, 10);
+    // Body width/height are world units in Arcade Physics; the dynamic body
+    // offsets are specified in source pixels and multiplied by sprite scale, so
+    // divide the desired world offsets (3px from left, 10px from top) by scale
+    // to keep the same 10x10 hitbox as the old 16x24 sprite.
+    // Arcade multiplies sourceWidth by sprite scale whenever the scale changes
+    // (see Body.updateBounds); declare the source size in pre-scale pixels so
+    // the world hitbox stays 10x10.
+    body.setSize(10 / scale, 10 / scale);
+    body.setOffset(3 / scale, 10 / scale);
     body.setCollideWorldBounds(true);
+    // Position was computed when the Arcade body was created (before we set the
+    // high-res sprite scale); refresh it so the first physics step starts from
+    // the correct world hitbox.
+    body.updateFromGameObject();
 
     this.setupInput();
     this.setupAnimations();
@@ -70,17 +87,9 @@ export class Player extends Phaser.GameObjects.Sprite {
       this.hasIdleAnim = true;
     }
 
-    if (this.scene.textures.exists('player_walk_spritesheet')) {
-      if (!anims.exists('player-walk')) {
-        anims.create({
-          key: 'player-walk',
-          frames: this.anims.generateFrameNumbers('player_walk_spritesheet', { start: 0, end: 3 }),
-          frameRate: 12, // was 8
-          repeat: -1,
-        });
-      }
-      this.hasWalkAnim = true;
-    }
+    // The remastered chibi sprite is a single illustration. Walking is animated
+    // by the procedural bob/sway in updateBob(); the legacy 16x24 4-frame
+    // pixel-art walk sheet is intentionally no longer played.
   }
 
   preUpdate(time: number, delta: number): void {
@@ -144,9 +153,6 @@ export class Player extends Phaser.GameObjects.Sprite {
       // Flip sprite for right directions (sprite defaults facing left)
       this.setFlipX(vx > 0);
 
-      if (this.hasWalkAnim && this.anims.currentAnim?.key !== 'player-walk') {
-        this.play('player-walk', true);
-      }
     } else {
       this.isMoving = false;
       if (this.hasIdleAnim && this.anims.currentAnim?.key !== 'player-idle') {
@@ -170,9 +176,11 @@ export class Player extends Phaser.GameObjects.Sprite {
     if (this.isMoving) {
       // Advance phase: full cycle every ~377ms at 60fps
       this.bobPhase += delta * 0.016;
-      this.lastBobOffset = Math.sin(this.bobPhase) * 0.5;
+      this.lastBobOffset = Math.sin(this.bobPhase) * 0.9;
+      this.setRotation(Math.sin(this.bobPhase) * 0.025);
     } else {
       this.bobPhase = 0;
+      this.setRotation(0);
       // Smoothly return to ground over ~100ms
       if (Math.abs(this.lastBobOffset) > 0.01) {
         const decay = delta / 100;
@@ -195,5 +203,6 @@ export class Player extends Phaser.GameObjects.Sprite {
     body.reset(x, y);
     this.lastBobOffset = 0;
     this.bobPhase = 0;
+    this.setRotation(0);
   }
 }

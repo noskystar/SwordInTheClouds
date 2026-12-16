@@ -677,7 +677,9 @@ export class OverworldScene extends Scene {
         { id: 'hongxiao', name: '红绡', x: 360, y: 110, texture: 'npc_hongxiao' },
       ],
       disciples_housing: [
-        { id: 'moyan', name: '墨言', x: 120, y: 100, texture: 'npc_moyan' },
+        // Keep in sync with the map-object position (168,112); the old
+        // (120,100) sat inside the west furniture collider and was unreachable.
+        { id: 'moyan', name: '墨言', x: 168, y: 112, texture: 'npc_moyan' },
         { id: 'baizhi', name: '白芷', x: 280, y: 120, texture: 'npc_baizhi' },
         { id: 'chen_meimei', name: '陈师妹', x: 400, y: 140, texture: 'npc_junior_sister' },
         { id: 'li_shixiong', name: '李师兄', x: 80, y: 160, texture: 'npc_disciple' },

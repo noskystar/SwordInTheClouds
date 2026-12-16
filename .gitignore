@@ -63,5 +63,6 @@ tmp/
 tmp/
 temp/
 qa-temp/
+.tools/
 .superpowers/
 .worktrees/

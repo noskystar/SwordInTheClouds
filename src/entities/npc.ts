@@ -26,24 +26,38 @@ export class NPC extends Phaser.GameObjects.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
 
-    // Pixel-perfect scaling: use integer or half-integer scale based on texture size
+    const body = this.body as Phaser.Physics.Arcade.StaticBody;
+    let appliedScale = 1;
+    let srcW = 16;
+    let srcH = 24;
+
+    // Keep every NPC at the same 24-world-unit visual height. Legacy pixel
+    // sprites used integer/half scales; the remastered chibi sprites are ~450px
+    // tall and use the exact ratio. Arcade sizes/offsets live in source pixels
+    // and are multiplied by scale, so divide them to keep the old 12x12 world
+    // interaction footprint.
     const texture = this.scene.textures.get(config.texture);
     const frame = texture.get(config.texture);
     if (frame) {
-      const srcH = frame.height;
+      srcW = frame.width;
+      srcH = frame.height;
       const targetH = 24; // unify with player sprite height
       const rawScale = targetH / srcH;
-      // round to nearest 0.5 to keep pixels sharp
-      const scale = Math.max(0.5, Math.round(rawScale * 2) / 2);
-      this.setScale(scale);
+      appliedScale = srcH > 64 ? rawScale : Math.max(0.5, Math.round(rawScale * 2) / 2);
+      this.setScale(appliedScale);
     } else {
       // Fallback: keep native scale, avoid setDisplaySize which breaks pixel-perfect scaling
       this.setScale(1);
     }
 
-    const body = this.body as Phaser.Physics.Arcade.StaticBody;
+    // Body size is in world units; body position ignores display scale, so the
+    // offset is expressed in source pixels to land the 12x12 world hitbox 2px
+    // from the sprite's left / 8px from its top.
     body.setSize(12, 12);
-    body.setOffset(2, 8);
+    body.setOffset(
+      srcW / 2 - (srcW * appliedScale) / 2 + 2,
+      srcH / 2 - (srcH * appliedScale) / 2 + 8,
+    );
 
     this.setupAnimations();
     this.createInteractPrompt();

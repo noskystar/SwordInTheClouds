@@ -169,4 +169,64 @@ npm run test:e2e
 - 单元测试 26 个文件 / 331 个用例全部通过；`typecheck`、`lint`（0 error）、`validate:data`、`build` 均通过。
 - 844×390 触摸上下文再次冒烟通过（触控开始游戏、推进对话、B 按钮进入 `demo_forest`）；触控摇杆/按钮位置正常，无页面错误。
 
-**说明**：背景图与角色立绘仍为低分辨率像素素材，按像素画风格放大；这次修复解决的是“UI 与文字在浏览器里被放大成马赛克/发虚”的问题。若要让整张地图背景也达到现代插画清晰度，需要另补高分辨率美术资源，不属于本次渲染修复范围。
+**说明**：背景图与角色立绘仍为低分辨率像素素材，按像素画风格放大；这次修复解决的是“UI 与文字在浏览器里被放大成马赛克/发虚”的问题。整图美术素材的高分辨率重制见第 7 节。
+
+---
+
+## 7. 追加升级：高分辨率美术素材重制（2026-12-16）
+
+**现象**：文字清晰之后，用户反馈“行走时的人物、NPC 图片、背景还是有点模糊”。检查素材尺寸确认根因：
+
+| 类别 | 原尺寸 | 问题 |
+|------|--------|------|
+| 场景背景 12 张（title / gate / main_hall / housing / back_mountain / meditation / yunlai / library / 3 张战斗背景 / alchemy） | **320×180** | 在 1920×1080 画布上被放大 6 倍，像素块明显 |
+| 角色立绘 14 张 | **64×64** | 对话中实际显示约 144 backing px，边缘模糊 |
+| 玩家 / NPC 地图小人 | **16×24**（4 帧行走表 64×24） | 6 倍放大 + BootScene 强制 `image-rendering:pixelated`、`imageSmoothingEnabled=false`，在 Retina 屏上再次非整数放大，呈明显方块/发虚 |
+| 敌人 9 张 | 16×16 ~ 24×32 | 战斗卡中放大约 3 倍，细节不足 |
+
+因此需要在素材源头提升分辨率，并同步移除“整画布强制 pixelated”的旧设置。
+
+### 7.1 新角色立绘：ChatGPT 生成（5×2 十角色 Q 版）
+
+通过用户已登录的 ChatGPT（Chrome 真实会话）生成了一张 **1536×1024、5 列 × 2 行**的 Q 版仙侠角色立绘表：林疏影、云深子、萧寒、红绡、墨言 / 白芷、雪团、行商、陈师妹、守门弟子。参考图放在 `qa-temp/asset-refs/sprite-ref-5x2.png`，原始生成图在 `qa-temp/asset-refs/chatgpt-sprites-raw.png`，抠图后的透明 PNG 在 `qa-temp/asset-refs/sprites-cut/`。
+
+处理流程：
+
+1. 亮绿色 `#00FF00` 背景 → 按 `G > 120 && G - max(R,B) > 45` 抠透明；背景边缘 2px 做去绿溢色（仅影响紧邻透明的边缘像素，保留云深子深绿道袍）。
+2. 按行投影的列间隙切出 10 个独立角色（每张约 200–324 × 246–476 px），自动 trim。
+3. 映射：`player_sprite`/`player_idle` ← 林疏影；`npc_master_sprite` ← 云深子；`npc_xiaohan_sprite` ← 萧寒；`npc_hongxiao_sprite` ← 红绡；`npc_moyan_sprite` ← 墨言（并修正 BootScene 原来把 `npc_moyan` 映射到弟子图的问题）；`npc_baizhi_sprite` ← 白芷；`npc_spirit_pet_sprite` ← 雪团；`npc_town_merchant_sprite` ← 行商；`npc_junior_sister_sprite` ← 陈师妹；`npc_disciple_sprite` ← 守门弟子。
+
+### 7.2 背景 / 立绘 / 敌人：Upscayl `digital-art-4x` 本地超分
+
+工具：Upscayl ncnn 20251207 macOS arm64 + `digital-art-4x` 模型（放在 `.tools/`，已 gitignore；批处理脚本 `.tools/upscale-assets.py`）。原始素材备份于 `qa-temp/asset-originals/images/`（也在 git 历史 `304375f` 可回溯）。
+
+| 类别 | 处理 | 结果 |
+|------|------|------|
+| 背景 12 张 | `digital-art-4x` 两遍（320×180 → 1280×720 → 5120×2880），Lanczos 降到 1920×1080，存为 JPEG q92 | 1920×1080（`.jpg`），保留原构图/传送点/掩码贴合；15.9MB → 4.5MB，`public/assets/images` 总计 9.2MB |
+| 立绘 14 张 | `digital-art-4x` 一遍（64×64 → 256×256） | 256×256 |
+| 敌人 9 张 | 两遍超分（×16）后降到源尺寸 ×8 | 128×192 ~ 192×256 |
+| `teleport_marker` | 两遍超分后降到 128×128 | 128×128 |
+
+### 7.3 运行时渲染适配
+
+- `BootScene`：`canvas.style.imageRendering = 'auto'`、`imageSmoothingEnabled = true`；移除 `image-rendering: pixelated`。新增 `applyHighResTextureFilters()`：`bg_*`、`enemy_*`、`teleport_marker`、`player_sprite/idle/portrait`、`npc_*`（不含 `_walk`）纹理切 `Phaser.Textures.FilterMode.LINEAR`；UI/文字仍保持原设置。
+- `index.html`：`canvas` 与 `#game-container` 的 `image-rendering` 改为 `auto`。
+- 新角色图约 450px 高，`Player` / `NPC` 运行时按 `24 world px` 目标高度精确缩放（旧 16×24 小人在世界里的占位与遮挡关系不变）。
+- **Arcade hitbox 重新校准**（过程中发现两个坑并实测修正）：
+  - 动态 Player body：`setSize(10/scale, 10/scale)` + `setOffset(3/scale, 10/scale)`，再 `body.updateFromGameObject()`，最终世界 body 为 `10×10`，位置 `(x - 7.74 + 3, y - 12 + 10)`；实测 spawn `(80,176)` → body `(75.26,174)`。
+  - Static NPC body：`setSize(12,12)`、offset 按源像素换算（静态 body 不乘显示缩放）；实测云深子 `(160,100)` → body `(155.16,96)`、`12×12`。
+- 玩家行走改为新 Q 版单帧立绘 + 程序化上下 bob 与轻微 rotation sway（原 4 帧 16×24 像素行走表不再播放）；移除了 BootScene 中未使用的 `npc_*_walk` 错帧加载与旧 `validateSpritesheets` 警告。
+- 居所 NPC 墨言代码坐标从 `(120,100)` 修正为 `(168,112)`，与地图对象一致，不再卡在西侧家具碰撞块里（玩家可正常靠近对话）。
+
+### 7.4 复测
+
+- 画面检查（1470×900@DPR2 与 1920×1080@DPR1）：标题 / 开场山门 / 居所三名 NPC / 后山 / 云来镇 / 万卷楼 / 战斗 / 结局。截图：`qa-temp/hd2-dpr2-1470-title.png`、`qa-temp/hd2-dpr2-1470-opening.png`、`qa-temp/e2e-playthrough/06-return-housing.png`、`qa-temp/e2e-playthrough/04-boss-battle.png`、`qa-temp/e2e-playthrough/10-yunlai-town.png`、`qa-temp/e2e-playthrough/17-ending.png`。
+- 全量 E2E（最终 build）：6 个脚本 **94/94 通过断言，0 失败**（见 `/tmp/e2e-assets-all.log`）：`e2e-final` 12、`e2e-battle` 12、`e2e-systems` 21、`e2e-map-portals` 15、`e2e-playthrough` 21、`e2e-branches` 13。
+- 单元测试 26 文件 / 331 用例全部通过；`typecheck`、`lint`（0 error）、`validate:data`、`build` 通过。
+- 针对高分辨率小人的测试调整：`e2e-final` 原来四方向各按 600ms 的移动步骤会让玩家真正走进后山下方居所传送带（旧版因 body 初始位置滞后而侥幸停留）；现改为 260ms 验证移动，并把 `disciples_housing → main_hall` 的测试站位从墙内 `(8,120)` 修正为传送带内 `(28,140)`。该测试改动不涉及游戏逻辑。
+
+### 7.5 边界
+
+- ChatGPT 免费版图片额度约 3–5 张/天，本次只用 1 张生成 10 个角色；背景/立绘/敌人采用本地 AI 超分以保留原构图与传送点对齐。若要“重新构图”的新地图原画，需要继续用 ChatGPT 逐张生成并重新校正碰撞/传送，属于下一步美术迭代。
+- NPC 仍为静态立绘；玩家行走为 bob+sway（无逐帧腿部走路循环）。如果希望新 Q 版角色有真正 4 帧行走，需要再生成行走姿势表或 2D 骨骼动画，本轮未做。
+- 原始低分辨率素材备份在 `qa-temp/asset-originals/images/`（gitignore）；如需回滚，可从提交 `304375f` 恢复。

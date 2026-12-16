@@ -102,7 +102,9 @@ for (let round = 0; round < 2 && posBefore === posAfter; round++) {
   for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
     await closeAnyDialogue(10);
     await page.keyboard.down(key);
-    await page.waitForTimeout(600);
+    // 260ms ≈ 20px at speed 80: enough to prove movement, but won't walk all the
+    // way into the housing portal just below the back-mountain spawn.
+    await page.waitForTimeout(260);
     await page.keyboard.up(key);
   }
   posAfter = await ow('s.player ? s.player.x + "," + s.player.y : null');
@@ -137,7 +139,7 @@ await page.evaluate(() => {
   if (!s) return;
   // 按当前地图选择通往 main_hall 的传送带站位
   if (s.currentMapId === 'gate') s.player?.setPlayerPosition(310, 120); // gate_exit
-  else if (s.currentMapId === 'disciples_housing') s.player?.setPlayerPosition(8, 120); // dh_to_main_hall
+  else if (s.currentMapId === 'disciples_housing') s.player?.setPlayerPosition(28, 140); // inside dh_to_main_hall portal (16..40, 112..176)
   else s.loadMap('main_hall', 160, 160); // 兜底直接加载
 });
 await page.waitForTimeout(4000);
