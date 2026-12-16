@@ -39,13 +39,15 @@
     "id": "ch1_deep_woods",
     "name": "深林遇袭",
     "enemies": ["spirit_wolf", "wood_spirit", "dark_spy"],
-    "backgroundColor": 1973790
+    "backgroundColor": 1973790,
+    "companionIds": ["xuetuan"]
   },
   {
     "id": "ch1_corruption",
     "name": "腐化之源",
     "enemies": ["corrupted_spirit", "dark_spy"],
-    "backgroundColor": 1315860
+    "backgroundColor": 1315860,
+    "companionIds": ["xuetuan"]
   },
   {
     "id": "ch1_boss_xiaohan_clone",

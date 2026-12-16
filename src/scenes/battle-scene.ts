@@ -1,12 +1,13 @@
 import { Scene } from 'phaser';
-import { BattleSystem, ATB_GAUGE_MAX, type PlayerBattleStats } from '../systems/battle-system';
-import type { BattleEntity, BattleAction, BattleEvent, BattleResult, Buff, FiveElement, SkillData } from '../types/battle';
+import { BattleSystem, ATB_GAUGE_MAX, resolveCompanions, type PlayerBattleStats } from '../systems/battle-system';
+import type { BattleEntity, BattleAction, BattleEvent, BattleResult, Buff, CompanionData, ComboSkillData, FiveElement, SkillData } from '../types/battle';
 import { SettingsSystem } from '../systems/settings-system';
-import { AudioSystem } from '../systems/audio-system';
+import { AudioSystem, selectBattleBgm } from '../systems/audio-system';
 import skillsData from '../data/skills.json';
 import enemiesData from '../data/enemies.json';
 import battleGroupsData from '../data/battle-groups.json';
 import comboSkillsData from '../data/combo-skills.json';
+import companionsData from '../data/companions.json';
 import itemsData from '../data/items.json';
 import { uiTextStyle } from '../ui/text-style';
 import { isTouchDevice } from '../utils/device';
@@ -27,6 +28,10 @@ interface BattleSceneData {
   playerStats: PlayerBattleStats;
   returnScene?: string;
   battleItems?: BattleItem[];
+  /** Optional explicit companions (e.g. the overworld gating 雪团 by story flags). */
+  companionIds?: string[];
+  /** Optional story flags used to gate group-configured companions by unlockFlag. */
+  storyFlags?: Record<string, boolean | number | string>;
 }
 
 interface EntityDisplay {
@@ -139,17 +144,30 @@ export class BattleScene extends Scene {
       .filter((e): e is NonNullable<typeof e> => e !== undefined)
       .map((e) => ({ ...e, element: e.element as FiveElement }));
 
+    // 同伴来源优先级：场景数据显式传入 > 战斗组的 companionIds > 无。
+    // 未显式传入时由 resolveCompanions 按 battleGroups 字段匹配；若同时提供
+    // storyFlags 则还要求 unlockFlag 为 true（便于 overworld 按剧情解锁）。
+    const groupCompanionIds = (group as { companionIds?: string[] }).companionIds;
+    const companions = resolveCompanions(companionsData as unknown as CompanionData[], {
+      companionIds: data.companionIds !== undefined ? data.companionIds : groupCompanionIds,
+      battleGroupId: data.battleGroupId,
+      storyFlags: data.storyFlags,
+    });
+
     this.battleSystem = new BattleSystem(
       data.playerStats,
       enemies,
       skillsData as SkillData[],
-      comboSkillsData as import('../types/battle').ComboSkillData[]
+      comboSkillsData as ComboSkillData[],
+      companions
     );
 
     const settings = new SettingsSystem();
     const speedIndex = Math.max(0, Math.min(2, Math.round(settings.get('battleSpeed'))));
     this.battleSpeedFactor = [1.4, 1, 0.65][speedIndex];
     this.audioSystem = new AudioSystem(this, settings);
+    this.audioSystem.playBGM(selectBattleBgm(data.battleGroupId, enemies.map((e) => e.id)));
+    this.events.once('shutdown', () => this.audioSystem?.destroy());
     this.setupInput();
     this.createEntityDisplays();
     this.createMenu();
@@ -159,6 +177,9 @@ export class BattleScene extends Scene {
 
     this.battleSystem.startBattle();
     this.addLog(`遭遇：${group.name}`);
+    for (const companion of companions) {
+      this.addLog(`${companion.name} 加入了战斗！`, '#88ddff');
+    }
 
     // Show control hint briefly at battle start
     this.controlHint = this.add.text(
@@ -322,7 +343,16 @@ export class BattleScene extends Scene {
 
   private createEntityDisplays(): void {
     const player = this.battleSystem.getPlayer();
-    this.createEntityDisplay(player, 104, 176, 112);
+    const companions = this.battleSystem.getCompanions();
+    if (companions.length === 0) {
+      this.createEntityDisplay(player, 104, 176, 112);
+    } else {
+      // 同伴参战时收窄己方卡片，给同伴留出并排站位。
+      this.createEntityDisplay(player, 62, 176, 96);
+      companions.forEach((companion, index) => {
+        this.createEntityDisplay(companion, 160 + index * 98, 176, 96);
+      });
+    }
 
     const enemies = this.battleSystem.getAliveEnemies();
     const count = enemies.length;
@@ -347,11 +377,13 @@ export class BattleScene extends Scene {
     // Try to use a sprite image, fall back to colored rectangle
     let sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle;
     const lookupId = entity.isPlayer ? null : (entity.originalEnemyId ?? entity.id);
-    const spriteKey = entity.isPlayer
-      ? 'player_portrait'
-      : lookupId
-        ? this.getEnemySpriteKey(lookupId)
-        : null;
+    const spriteKey = entity.isCompanion
+      ? (entity.spriteKey ?? null)
+      : entity.isPlayer
+        ? 'player_portrait'
+        : lookupId
+          ? this.getEnemySpriteKey(lookupId)
+          : null;
     if (spriteKey && this.textures.exists(spriteKey)) {
       sprite = this.add.image(0, -23, spriteKey);
       (sprite as Phaser.GameObjects.Image).setOrigin(0.5);
@@ -361,7 +393,7 @@ export class BattleScene extends Scene {
       sprite.setStrokeStyle(1, 0xffffff);
     }
 
-    const nameText = this.add.text(0, -48, entity.name, uiTextStyle({
+    const nameText = this.add.text(0, -48, entity.isCompanion ? `${entity.name}·同伴` : entity.name, uiTextStyle({
       fontSize: '10px',
       color: '#ffffff',
     }));
@@ -515,9 +547,25 @@ export class BattleScene extends Scene {
     this.battleSystem.on('turn_ready', (event: BattleEvent) => {
       if (event.type === 'turn_ready') {
         const entity = this.battleSystem.getEntity(event.entityId);
-        if (entity?.isPlayer) {
+        if (!entity) return;
+        // 回合开始时 buff 回合数已被扣除，刷新图标上的剩余回合。
+        this.updateBuffDisplay(entity.id);
+        if (entity.isCompanion) {
+          // 同伴由场景自动驱动行动，不弹出玩家指令菜单。
+          this.isProcessing = true;
+          this.time.delayedCall(420 * this.battleSpeedFactor, () => {
+            const current = this.battleSystem.getEntity(entity.id);
+            if (!current || !current.isAlive || this.menuState === 'ended') {
+              this.isProcessing = false;
+              return;
+            }
+            const action = this.battleSystem.getCompanionAction(entity.id);
+            this.battleSystem.executeAction(entity.id, action);
+            this.isProcessing = false;
+          });
+        } else if (entity.isPlayer) {
           this.showActionMenu();
-        } else if (entity) {
+        } else {
           this.isProcessing = true;
           this.time.delayedCall(400 * this.battleSpeedFactor, () => {
             const action = this.battleSystem.getEnemyAction(entity.id);
@@ -528,14 +576,35 @@ export class BattleScene extends Scene {
       }
     });
 
+    // 行动日志：谁发动了什么（伤害/治疗/合击由各自事件追加）。
+    this.battleSystem.on('action_executed', (event: BattleEvent) => {
+      if (event.type !== 'action_executed') return;
+      const actor = this.battleSystem.getEntity(event.entityId);
+      if (!actor) return;
+      if (event.action.type === 'attack') {
+        this.addLog(`${actor.name} 发动攻击`, '#dddddd');
+      } else if (event.action.type === 'skill') {
+        const skill = this.battleSystem.getSkillData(event.action.skillId);
+        if (skill) this.addLog(`${actor.name} 施展「${skill.name}」`, '#88ddff');
+      } else if (event.action.type === 'ultimate') {
+        this.addLog(`${actor.name} 释放本命剑招！`, '#ffcc00');
+      }
+    });
+
     this.battleSystem.on('damage_dealt', (event: BattleEvent) => {
       if (event.type === 'damage_dealt') {
         const target = this.battleSystem.getEntity(event.targetId);
         const isCrit = event.isCritical ?? false;
         const msg = `${target?.name} 受到 ${event.damage} 点伤害${isCrit ? '（暴击！）' : ''}`;
         this.addLog(msg, isCrit ? '#ffcc00' : '#ff6666');
-        this.flashEntity(event.targetId, 0xff0000);
+        this.flashEntity(event.targetId, isCrit ? 0xffcc00 : 0xff0000);
         this.updateEntityDisplay(event.targetId);
+        this.spawnFloatingText(
+          event.targetId,
+          isCrit ? `暴击 -${event.damage}` : `-${event.damage}`,
+          isCrit ? '#ffd23f' : '#ff6b6b',
+          isCrit ? 17 : 13
+        );
         if (isCrit) {
           this.audioSystem.playSFX('crit');
           this.shakeEntity(event.targetId, 6, 80, 3);
@@ -554,6 +623,7 @@ export class BattleScene extends Scene {
         this.addLog(`${target?.name} 恢复 ${event.amount} 点生命`, '#66ff66');
         this.flashEntity(event.targetId, 0x00ff00);
         this.updateEntityDisplay(event.targetId);
+        this.spawnFloatingText(event.targetId, `+${event.amount}`, '#66ff88', 13);
         this.audioSystem.playSFX('heal');
       }
     });
@@ -566,6 +636,8 @@ export class BattleScene extends Scene {
 
     this.battleSystem.on('sword_intent_changed', (event: BattleEvent) => {
       if (event.type === 'sword_intent_changed') {
+        // 剑意条只反映玩家本体；同伴的剑意事件（若将来出现）不应覆盖它。
+        if (event.entityId !== this.battleSystem.getPlayer().id) return;
         this.updateSwordIntentDisplay(event.value);
       }
     });
@@ -573,8 +645,10 @@ export class BattleScene extends Scene {
     this.battleSystem.on('buff_applied', (event: BattleEvent) => {
       if (event.type === 'buff_applied') {
         const target = this.battleSystem.getEntity(event.targetId);
-        this.addLog(`${target?.name} 获得 ${this.getBuffName(event.buff.type)}`);
+        const buffName = this.getBuffName(event.buff.type);
+        this.addLog(`${target?.name} 获得 ${buffName}（${event.buff.duration} 回合）`, '#ffe066');
         this.updateBuffDisplay(event.targetId);
+        this.spawnFloatingText(event.targetId, buffName, '#ffe066', 10);
       }
     });
 
@@ -592,11 +666,14 @@ export class BattleScene extends Scene {
         if (event.damage) {
           this.addLog(`${target?.name} 受到 ${event.damage} 点毒伤`);
           this.flashEntity(event.targetId, 0x880088);
+          this.spawnFloatingText(event.targetId, `-${event.damage}`, '#c56cf0', 12);
         }
         if (event.heal) {
           this.addLog(`${target?.name} 恢复 ${event.heal} 点生命`);
+          this.spawnFloatingText(event.targetId, `+${event.heal}`, '#66ff88', 12);
         }
         this.updateEntityDisplay(event.targetId);
+        this.updateBuffDisplay(event.targetId);
       }
     });
 
@@ -629,7 +706,22 @@ export class BattleScene extends Scene {
     this.battleSystem.on('combo_triggered', (event: BattleEvent) => {
       if (event.type === 'combo_triggered') {
         const combo = this.battleSystem.getComboData(event.comboId);
-        this.addLog(`Combo！${combo?.name}`);
+        const label = combo?.name ?? '合击';
+        const target = event.targetId ? this.battleSystem.getEntity(event.targetId) : undefined;
+        const actorNames = event.entityIds
+          .map((id) => this.battleSystem.getEntity(id)?.name)
+          .filter((name): name is string => !!name);
+        this.addLog(
+          `合击·${label}！${actorNames.join(' × ')} 对 ${target?.name ?? '敌人'} 造成 ${event.damage ?? 0} 点合击伤害`,
+          '#ffd700'
+        );
+        this.showComboBanner(label, actorNames, event.isCritical ?? false);
+        this.audioSystem.playSFX('crit');
+        this.shakeCamera(200, 0.006);
+        if (event.targetId) {
+          this.flashEntity(event.targetId, 0xffd700);
+          this.spawnParticles(event.targetId, 0xffd700, 18, 650);
+        }
       }
     });
 
@@ -1232,34 +1324,77 @@ export class BattleScene extends Scene {
     }
     display.buffIcons = [];
 
-    // 图标挂在 container 内（相对坐标），随实体一起震动/淡出
-    for (let i = 0; i < entity.buffs.length; i++) {
-      const buff = entity.buffs[i];
-      const icon = this.add.text(
-        // container 相对坐标（挂在血条右侧，避免遮挡名字）
-        display.backplate.width / 2 + 8,
-        -46 + i * 12,
-        this.getBuffName(buff.type),
-        uiTextStyle({ fontSize: '8px', color: '#ffff00' })
-      );
+    if (entity.buffs.length === 0) return;
+
+    // 每行显示「中文名 + 剩余回合数」，空间不够时换行，最多两行。
+    // 文本挂在 container 内（相对坐标），随实体一起震动/淡出；卡片底部预留了
+    // ATB 条下方的位置，不会与名字/血条重叠。
+    const maxTextWidth = display.backplate.width - 8;
+    const tokens = entity.buffs.map((buff) => `${this.getBuffName(buff.type)}${Math.max(0, buff.duration)}`);
+    const lines: string[] = [];
+    let current = '';
+    for (const token of tokens) {
+      const candidate = current ? `${current} ${token}` : token;
+      // 7px 字号：中文约 7px/字、数字约 4px/字，按 7px 保守估算换行宽度。
+      if (current && candidate.length * 7 > maxTextWidth) {
+        lines.push(current);
+        current = token;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) lines.push(current);
+
+    const hasDebuff = entity.buffs.some((buff) => this.isDebuff(buff.type));
+    const color = hasDebuff ? '#ff9a9a' : '#ffe066';
+    lines.slice(0, 2).forEach((line, index) => {
+      const icon = this.add.text(0, 42 + index * 9, line, uiTextStyle({
+        fontSize: '7px',
+        color,
+        align: 'center',
+      }));
+      icon.setOrigin(0.5);
       display.container.add(icon);
       display.buffIcons.push(icon);
-    }
+    });
+  }
+
+  private isDebuff(buffType: Buff['type']): boolean {
+    return (
+      buffType === 'atk_down' ||
+      buffType === 'def_down' ||
+      buffType === 'spd_down' ||
+      buffType === 'poison' ||
+      buffType === 'stun'
+    );
   }
 
   private flashEntity(entityId: string, color: number): void {
     const display = this.entityDisplays.get(entityId);
     if (!display) return;
 
-    // Only flash if sprite is a rectangle (not an image)
+    // 色块精灵换填充色；贴图精灵改用 tint 闪烁（此前贴图敌人完全不会闪）。
     if (display.sprite instanceof Phaser.GameObjects.Rectangle) {
       const rect = display.sprite;
       const originalColor = rect.fillColor;
       rect.setFillStyle(color);
       this.time.delayedCall(150, () => {
-        rect.setFillStyle(originalColor);
+        if (rect.active) rect.setFillStyle(originalColor);
+      });
+    } else {
+      const image = display.sprite as Phaser.GameObjects.Image;
+      image.setTint(color);
+      this.time.delayedCall(150, () => {
+        if (image.active) image.clearTint();
       });
     }
+
+    // 卡片底色同步闪一下，保证贴图单位也能看到清晰的受击反馈。
+    const backplate = display.backplate;
+    backplate.setFillStyle(0xffffff, 0.32);
+    this.time.delayedCall(120, () => {
+      if (backplate.active) backplate.setFillStyle(0x1a1a2e, 0.78);
+    });
   }
 
   private shakeEntity(entityId: string, amplitude = 3, duration = 50, repeat = 2): void {
@@ -1281,6 +1416,98 @@ export class BattleScene extends Scene {
 
   private shakeCamera(duration = 100, intensity = 0.003): void {
     this.cameras.main.shake(duration, intensity);
+  }
+
+  /** 战斗飘字：伤害/治疗/暴击/增益共用，向上飘起并淡出。 */
+  private spawnFloatingText(entityId: string, text: string, color: string, fontSize = 12): void {
+    const display = this.entityDisplays.get(entityId);
+    if (!display) return;
+
+    const label = this.add.text(
+      display.container.x + Phaser.Math.Between(-14, 14),
+      display.container.y - 20,
+      text,
+      uiTextStyle({
+        fontSize: `${fontSize}px`,
+        color,
+        fontStyle: 'bold',
+        align: 'center',
+      })
+    );
+    label.setOrigin(0.5);
+    label.setDepth(20);
+    label.setStroke('#1a0b0b', 3);
+
+    this.tweens.add({
+      targets: label,
+      y: label.y - 26,
+      duration: 820,
+      ease: 'Power1',
+    });
+    this.tweens.add({
+      targets: label,
+      alpha: 0,
+      delay: 380,
+      duration: 440,
+      ease: 'Power1',
+      onComplete: () => label.destroy(),
+    });
+  }
+
+  /** 合击横幅：金色标题 + 参战者名单，短暂放大停留后淡出。 */
+  private showComboBanner(name: string, actorNames: string[], isCritical = false): void {
+    // 居中于己方卡片（14..208）与敌方卡片（392 起）之间的空档，避免压住单位名字。
+    const cx = 300;
+    const cy = 126;
+    const title = this.add.text(cx, cy, `合击 · ${name}`, uiTextStyle({
+      fontSize: '22px',
+      color: '#ffd700',
+      fontStyle: 'bold',
+      align: 'center',
+    }));
+    title.setOrigin(0.5);
+    title.setDepth(30);
+    title.setStroke('#3a1d00', 4);
+    title.setScale(0.6);
+    title.setAlpha(0);
+
+    const sub = this.add.text(
+      cx,
+      cy + 23,
+      `${actorNames.join(' × ')} 连携合击${isCritical ? ' · 暴击！' : ''}`,
+      uiTextStyle({ fontSize: '10px', color: '#fff1b8', align: 'center' })
+    );
+    sub.setOrigin(0.5);
+    sub.setDepth(30);
+    sub.setStroke('#000000', 3);
+    sub.setAlpha(0);
+
+    this.tweens.add({
+      targets: title,
+      scale: 1,
+      alpha: 1,
+      duration: 180,
+      ease: 'Back.easeOut',
+    });
+    this.tweens.add({
+      targets: sub,
+      alpha: 1,
+      duration: 160,
+      delay: 80,
+    });
+    this.time.delayedCall(950, () => {
+      if (!title.active || !sub.active) return;
+      this.tweens.add({
+        targets: [title, sub],
+        alpha: 0,
+        y: '-=12',
+        duration: 280,
+        onComplete: () => {
+          title.destroy();
+          sub.destroy();
+        },
+      });
+    });
   }
 
   private spawnParticles(entityId: string, color: number, count = 8, lifespan = 400): void {
@@ -1406,14 +1633,14 @@ export class BattleScene extends Scene {
 
   private getBuffName(buffType: Buff['type']): string {
     const names: Record<Buff['type'], string> = {
-      atk_up: '攻↑',
-      atk_down: '攻↓',
-      def_up: '防↑',
-      def_down: '防↓',
-      spd_up: '速↑',
-      spd_down: '速↓',
+      atk_up: '攻击↑',
+      atk_down: '攻击↓',
+      def_up: '防御↑',
+      def_down: '防御↓',
+      spd_up: '速度↑',
+      spd_down: '速度↓',
       regen: '再生',
-      poison: '毒',
+      poison: '中毒',
       stun: '眩晕',
     };
     return names[buffType] ?? buffType;

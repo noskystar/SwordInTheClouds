@@ -1,0 +1,35 @@
+[
+  {
+    "id": "xuetuan",
+    "name": "雪团",
+    "title": "护宗灵狐",
+    "description": "后山白狐，通晓五行灵机。被玩家看见后愿随行相助，以木、水、土三系灵术援护战斗。",
+    "element": "wood",
+    "level": 3,
+    "maxHp": 72,
+    "maxMp": 44,
+    "attack": 12,
+    "defense": 7,
+    "speed": 112,
+    "color": 15066597,
+    "spriteKey": "npc_xuetuan",
+    "skills": ["vine_bind", "tidal_wave", "heal_spring", "spirit_earth_ward"],
+    "extraSkills": [
+      {
+        "id": "spirit_earth_ward",
+        "name": "灵狐守御",
+        "description": "雪团伏地引动土灵，为全队披上护体灵光，防御提升三回合",
+        "mpCost": 8,
+        "power": 0,
+        "targetType": "self",
+        "element": "earth",
+        "isUltimate": false,
+        "applyBuffs": [
+          { "type": "def_up", "value": 8, "duration": 3, "target": "allies" }
+        ]
+      }
+    ],
+    "unlockFlag": "met_xuetuan",
+    "battleGroups": ["ch1_deep_woods", "ch1_corruption"]
+  }
+]
