@@ -227,3 +227,13 @@ public/assets/
 - **BGM**：OGG Vorbis，质量等级 5，单声道或立体声，循环无缝
 - **SFX**：OGG Vorbis，质量等级 4，单声道，短音效优先使用 .wav（Phaser 会自动转换）
 - **音量标准**：BGM 峰值 -12dB，SFX 峰值 -6dB
+
+---
+
+## 2026-12-16 补充：高分辨率运行素材与第三章背景
+
+> 上文 320×180 / 16×24 规格为项目初期像素规范；当前运行时已切换到 1920×1080 画布与高分辨率插画素材，实际规格以下为准。
+
+- **场景背景**：`public/assets/images/backgrounds/` 共 16 张 `bg_*.jpg`（1920×1080），其中原有 12 张由 AI 超分得到；本轮新增第三章 4 张：`bg_white_city.jpg`、`bg_sword_tomb.jpg`、`bg_seal_grounds.jpg`、`bg_memory_space.jpg`，由 PIL 程序绘制（1920×1080 JPEG q88），并在 `boot-scene.ts` 注册加载。灵丹殿复用既有 `bg_alchemy_hall.jpg`。
+- **音频**：`public/assets/audio/` 共 8 首 `bgm_*.mp3`，由 `AudioSystem` 按地图/战斗组切换；`seal_grounds` 归入 `bgm_sorrow`，`alchemy_hall` 使用 `bgm_meditation`。
+- **玩家行走动画说明**：现有 `player_sprite.png` 为 296×459 单帧 Q 版立绘；`player_walk_spritesheet.png` 为旧脚本由单帧复制生成的 64×24 四格表（四帧画面相同，不是真实多帧素材）；`player_walk.png` 为 1024×1024 单张图且未在 BootScene 登记。因此当前没有可用的四方向多帧行走素材，`src/entities/player.ts` 沿用程序化上下 bob + 轻微 rotation sway，并在移动时按水平方向翻转精灵；待后续产出真正的行走姿势表再替换 `setupAnimations`/`updateBob`。

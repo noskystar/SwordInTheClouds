@@ -207,14 +207,26 @@
 | disciples_housing | 弟子居所 | ✅ 已实装 | 男女分区概念已设定 |
 | back_mountain | 后山（入口/禁地） | ✅ 已实装 | 含丹堂残渣、禁术对峙、萧寒试炼与雪团/墨言 |
 | meditation_room | 静心阁/冥想室 | ✅ 已实装 | 心法书事件、冥想涨剑心、可从居所往返 |
-| alchemy_hall | 灵丹殿（丹堂） | ❌ 待开发 | 第二章，含密室 |
+| alchemy_hall | 灵丹殿（丹堂） | ✅ 已实装 | 第二章，主殿西侧传送门进入，含红绡/药童小满对话 |
+| alchemy_secret_room | 灵丹殿密室 | ✅ 已实装 | 需 `investigating_hongxiao` 或 `alchemy_clue` 开门；取证对话发放 `human_pill_evidence` |
 | library | 万卷楼（藏经阁） | ✅ 已实装 | 第二章墨言揭秘《云深秘录》 |
-| sword_tomb | 剑冢（深层） | ❌ 待开发 | 第三章核心地图 |
-| seal_chamber | 封印之地 | ❌ 待开发 | 第三章核心地图 |
+| white_city | 白城 | ✅ 已实装 | 第三章起点，守碑人对话与 `main_chapter3` 接取 |
+| sword_tomb | 剑冢（深层） | ✅ 已实装 | 第三章核心地图，剑冢守灵试炼（`ch3_tomb_guardian`） |
+| seal_grounds | 封印之地 | ✅ 已实装 | 第三章核心地图，云深子 Boss 战（`ch3_boss_yunshen`） |
 | yunlai_town | 云来镇 | ✅ 已实装 | 第二章行商线索与支线对话 |
-| memory_space | 前世记忆空间 | ❌ 待开发 | 第三章特殊场景 |
+| memory_space | 前世记忆空间 | ✅ 已实装 | 第三章特殊场景，心象最终抉择衔接 5 个结局 |
 
 ---
 
 *最后更新：2026-04-27*
 *文档版本：v2.1 — 新增阶段零（叙事资产）、附录（道具清单、场景进度），任务数从 47 扩展到 72*
+
+---
+
+## 追加进度（2026-12-16）
+
+- **地图**：在原有 7 张地图基础上实装 6 张新地图（`alchemy_hall`、`alchemy_secret_room`、`white_city`、`sword_tomb`、`seal_grounds`、`memory_space`），全部通过 `tests/map-connectivity.test.ts` 的 BFS 可达性/落点不压碰撞校验。
+- **任务与对话**：实装第三章 `main_chapter3` 任务与 `chapter3.json`（19 节点）；接入两条支线 `side_brother_secret`（含 `side_brother_ambush` 战斗）、`side_missing_cat`（含 `cat_hair` 奖励与交付 `side_missing_cat_delivered`）；灵丹殿 `alchemy.json`（16 节点）与密室证物 `human_pill_evidence`。
+- **系统接入**：新增 `story-progression.ts`，把好感/羁绊、剑心等级与技能池（`remote_sword_qi` / `sword_domain`）、境界加成汇入 `buildBattleStats` 的 `critRate`/`critDamage` 与战斗属性，并随存档持久化；旧存档缺字段有默认值。
+- **UI / 玩法**：暂停菜单新增「羁绊」「剑心」「成就」页（触摸、方向键、`0`/`-`/`=` 可达，核心 9 页 Tab 循环保持兼容）；后山遇敌改为可见明雷（接触触发 + 冷却，击败后本会话消失）；新增 11 项成就与结局后解锁的「新游戏+」。
+- **验证**：`npm test` 31 文件 / 410 用例通过；`typecheck`、`lint`（0 error，9 个既有 warning）、`validate:data`（0 error，10 warning）、`build` 通过；7 个 E2E 脚本 135/135 通过（新增 `e2e-expansion.mjs` 41 条）。范围与边界见 `docs/PLAYTEST_REPORT.md` 第 8 节。

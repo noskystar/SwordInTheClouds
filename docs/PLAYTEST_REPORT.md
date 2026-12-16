@@ -230,3 +230,44 @@ npm run test:e2e
 - ChatGPT 免费版图片额度约 3–5 张/天，本次只用 1 张生成 10 个角色；背景/立绘/敌人采用本地 AI 超分以保留原构图与传送点对齐。若要“重新构图”的新地图原画，需要继续用 ChatGPT 逐张生成并重新校正碰撞/传送，属于下一步美术迭代。
 - NPC 仍为静态立绘；玩家行走为 bob+sway（无逐帧腿部走路循环）。如果希望新 Q 版角色有真正 4 帧行走，需要再生成行走姿势表或 2D 骨骼动画，本轮未做。
 - 原始低分辨率素材备份在 `qa-temp/asset-originals/images/`（gitignore）；如需回滚，可从提交 `304375f` 恢复。
+
+---
+
+## 8. 内容扩容：灵丹殿、双支线、第三章、成长接入与明雷遇敌（2026-12-16）
+
+> 本节记录在既有 7 张地图 / 55 节点主线之后的增量开发与复测。第 1–7 节中的“7 张地图 / 九页签 / 331 用例”是当时版本的历史数据。
+
+### 8.1 本次改动摘要
+
+- **灵丹殿与密室**：`alchemy_hall` 从主殿西侧传送门进入，含红绡（`hongxiao_alchemy`）与药童小满（`yaotong`）对话；`alchemy_secret_room` 石门条件为 `investigating_hongxiao` 或 `alchemy_clue` 任一旗标（`any_flags`），入内触发取证对话并发放 `human_pill_evidence`。
+- **两条支线接入**：`side_brother_secret`（李师兄接取 → 后山触发萧寒对话 → `side_brother_ambush` 战斗 → 奖励 `brother_token` / `knows_brother_secret`）与 `side_missing_cat`（陈师妹接取 → 主殿发现灵猫 → 奖励 `cat_hair` → 回居所交付 `side_missing_cat_delivered`）。支线旗标与主线分支互不阻塞。
+- **第三章「白城问心」**：新增 `white_city`、`sword_tomb`、`seal_grounds`、`memory_space` 四张互通地图（均带回程传送，无软锁）、`chapter3.json`（19 节点）、`main_chapter3` 任务、敌人 `tomb_guardian` / `yunshen_boss`、战斗组 `ch3_tomb_guardian` / `ch3_boss_yunshen` 以及 4 张 1920×1080 背景。心象最终抉择写入 `ending_route` 并复用 `EndingSystem` 的 5 个结局。
+- **系统接入**：新增 `src/systems/story-progression.ts` 与 `src/data/bonds.json`。好感通过 `AffectionSystem` 与 `story.affinity` 同步；羁绊档位、剑心等级（剑心值阈值映射 1–10 级，5 级解锁 `remote_sword_qi`、10 级解锁 `sword_domain`）与境界（按等级推导的 `RealmSystem`）汇总为战斗加成传给 `buildBattleStats`，并输出 `critRate`/`critDamage`。`profile.skills`、`story.affection`、`story.achievements` 等随存档持久化，旧存档缺字段有默认值。
+- **暂停菜单**：新增「羁绊」「剑心」「成就」三页，展示角色好感/关系等级/解锁事件、剑心进度/技能池/境界加成与成就列表；支持触摸点击、方向键、`0`/`-`/`=` 直达，原 9 个核心页签的鼠标坐标与 Tab 循环保持不变（E2E 未改动断言）。
+- **明雷遇敌**：后山 encounter 区生成 2 只可见敌人（使用现有敌人纹理，不再是随机暗雷）；玩家接触（<18px）触发战斗，带开战/战后冷却；胜利后该明雷本会话消失，战败/逃离则保留。移除了旧 `Math.random()` 暗雷逻辑；检查代码中未发现红黄调试矩形残留，非 NPC 交互物（密室祭坛）使用蓝色菱形提示。
+- **成就与 NG+**：新增 11 项成就（`achievement-system.ts` + `achievements.json`）与暂停菜单成就页；抵达任一结局后在 `EndingScene` 解锁元标记，标题菜单出现「新游戏+（继承成长）」，继承玩家等级/属性/功法/行囊/成就并重置任务与剧情旗标。顺带修复了 Phaser `Systems.start(data)` 对空数据复用上一场景数据的问题（标题新开/新游戏+/导入存档重启现在显式传 `{}`）。
+- **行走动画说明**：核查素材后确认 `player_sprite.png` 为单帧 Q 版立绘，旧 `player_walk_spritesheet.png`（64×24）只是单帧复制 4 格的旧产物、`player_walk.png` 未登记加载；没有真实四方向多帧行走素材，因此保留 `player.ts` 既有的程序化 bob + rotation sway，未伪造多帧动画。
+- **数据修复**：`tests/map-connectivity.test.ts` 的 BFS 校验发现 `mh_to_housing` 落点 `(80,128)` 压在弟子居所家具碰撞边缘，已调整为 `(80,136)`。
+- **文档**：同步更新 `README.md`、`docs/TASKS.md`、`docs/ASSETS_GUIDE.md` 与本报告；`npm run test:e2e` 加入 `e2e-expansion.mjs`。
+
+### 8.2 验证结果（最终构建）
+
+| 命令 / 脚本 | 结果 |
+|---|---|
+| `npm run typecheck` | ✅ 通过 |
+| `npm run lint` | ✅ 0 error（9 个既有 `no-explicit-any` warning，未新增） |
+| `npm run validate:data` | ✅ 0 个断裂错误，10 个警告（5 个剧情占位 reach 标记 + 5 个 demo/旧好感目标类警告） |
+| `npm test` | ✅ 31 个测试文件 / 410 个用例通过（新增 `story-progression` 9、`achievement-system` 3、`map-connectivity` 15） |
+| `npm run build` | ✅ 通过 |
+| E2E（生产预览 `127.0.0.1:4173`） | ✅ 7 个脚本 **135/135** 条断言通过：`e2e-final` 12、`e2e-battle` 12、`e2e-systems` 21、`e2e-map-portals` 15、`e2e-playthrough` 21、`e2e-branches` 13、`e2e-expansion` 41 |
+
+`e2e-expansion.mjs` 覆盖：后山明雷生成/接触开战/胜利消失；暂停菜单数字键 `0` → 羁绊、方向键 → 剑心 → 成就；剑心值 60 自动解锁 `remote_sword_qi` 并写入存档、存档包含 `affection`/`swordHeart`；寻找灵猫接取→大殿发现→奖励 `cat_hair`→交付；大师兄的秘密接取→后山触发→伏击战→奖励 `brother_token`/`knows_brother_secret`；灵丹殿红绡对话→无线索石门不可入→持线索进入密室→取得 `human_pill_evidence`；白城→守碑人→剑冢试炼→封印之地 Boss→战后对话→记忆空间最终抉择→`good` 结局→`main_chapter3`/`chapter3_complete`/成就落盘；结局后标题出现新游戏+并验证继承与剧情重置。
+
+### 8.3 验证范围与边界
+
+- `e2e-expansion.mjs` 中，暂停菜单按键、明雷接触、密室石门走位为真实键盘操作；章节/支线对话选项通过 `DialogueSystem.selectOption` 程序化选择、战斗结算通过 `BattleScene.handleBattleEnd('victory', ...)` 快速结算以控制时长，**没有**对第三章 Boss 与支线伏击战做真实的逐回合数值/平衡性手工通关（战斗系统本身由 `e2e-battle` 与单元测试覆盖）。
+- 新分支中章节二、第三章与灵丹殿采用 `loadMap` 直达验证剧情与触发器；原有 13 条传送门仍由 `e2e-map-portals.mjs` 真实走位，新地图的传送可达性与落点不压碰撞由 `tests/map-connectivity.test.ts`（13 张地图 BFS）及 `e2e-expansion` 的石门走位覆盖，未对全部新增传送门逐一做键盘长距离行走。
+- 成就页仅验证页签可进入与成就存档持久化；11 项成就的条件由 `achievement-system.test.ts` 做纯逻辑校验。NG+ 验证“继承 + 重置 + 入口出现”，未做二周目全流程通关。
+- 第三章 4 张新背景为程序绘制（PIL 渐变/几何），观感不等同于 AI 超分的旧背景；行走动画仍为程序化 bob/sway（无多帧行走素材）。
+- 触控路径的代码保持可用，本地验证以桌面键鼠 E2E 为主，未对手机真机做新增内容的完整触控流程测试。
+
