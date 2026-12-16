@@ -15,6 +15,7 @@ import { SaveSystem } from '../systems/save-system';
 import { InventorySystem } from '../systems/inventory-system';
 import { EquipmentSystem } from '../systems/equipment-system';
 import { SettingsSystem } from '../systems/settings-system';
+import { AudioSystem, selectMapBgm } from '../systems/audio-system';
 import { EndingSystem } from '../systems/ending-system';
 import type { EndingType } from '../types/ending';
 import type { GameSaveData } from '../types/save';
@@ -120,6 +121,7 @@ export class OverworldScene extends Scene {
   private encounterCooldownUntil = 0;
   private pendingMessages: string[] = [];
   private settingsSystem!: SettingsSystem;
+  private audioSystem?: AudioSystem;
   private pauseMenu!: PauseMenu;
   private escKey!: Phaser.Input.Keyboard.Key;
   private touchControls?: TouchControls;
@@ -211,6 +213,8 @@ export class OverworldScene extends Scene {
     this.cleanupSceneState();
     this.questTrackerHUD?.destroy();
     this.directionArrow?.destroy();
+    this.audioSystem?.destroy();
+    this.audioSystem = undefined;
   }
 
   preload(): void {
@@ -350,6 +354,8 @@ export class OverworldScene extends Scene {
     this.escKey.on('down', () => this.pauseMenu.toggle());
 
     this.settingsSystem = new SettingsSystem();
+    this.audioSystem = new AudioSystem(this, this.settingsSystem);
+    this.audioSystem.playBGM(selectMapBgm(this.currentMapId));
     this.pauseMenu = new PauseMenu(this, {
       inventorySystem: this.inventorySystem,
       equipmentSystem: this.equipmentSystem,
@@ -788,6 +794,7 @@ export class OverworldScene extends Scene {
     if (mapData && mapData.layers) {
       this.currentMapId = mapId;
       this.loadedMapIds.add(mapId);
+      this.audioSystem?.playBGM(selectMapBgm(mapId));
 
       const loaded = this.mapLoader.loadMap(mapData);
       this.obstacles = loaded.obstacles;

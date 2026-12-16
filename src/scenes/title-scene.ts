@@ -1,6 +1,7 @@
 import { Scene } from 'phaser';
 import { SaveSystem } from '../systems/save-system';
 import { SettingsSystem } from '../systems/settings-system';
+import { AudioSystem } from '../systems/audio-system';
 import { SettingsPanel } from '../ui/settings-panel';
 import { uiTextStyle } from '../ui/text-style';
 import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
@@ -20,6 +21,7 @@ export class TitleScene extends Scene {
   private settingsPanel?: SettingsPanel;
   private settingsSystem!: SettingsSystem;
   private saveSystem!: SaveSystem;
+  private audioSystem?: AudioSystem;
 
   constructor() {
     super({ key: 'TitleScene' });
@@ -31,6 +33,9 @@ export class TitleScene extends Scene {
 
     this.settingsSystem = new SettingsSystem();
     this.saveSystem = new SaveSystem();
+    this.audioSystem = new AudioSystem(this, this.settingsSystem);
+    this.audioSystem.playBGM('bgm_title');
+    this.events.once('shutdown', () => this.audioSystem?.destroy());
 
     // Scene instances persist across restarts: clear state from a previous
     // visit so we never touch Text objects destroyed on scene shutdown.
@@ -197,6 +202,7 @@ export class TitleScene extends Scene {
           this.updateMenuHighlight();
         });
         text.on('pointerdown', () => {
+          this.audioSystem?.playSFX('ui_click');
           this.selectedIndex = i;
           this.updateMenuHighlight();
           item.action();
@@ -247,6 +253,7 @@ export class TitleScene extends Scene {
     const item = this.menuData[this.selectedIndex];
     if (!item?.enabled) return;
 
+    this.audioSystem?.playSFX('ui_confirm');
     item.action();
   }
 

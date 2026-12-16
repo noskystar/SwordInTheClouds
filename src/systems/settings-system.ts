@@ -57,6 +57,11 @@ export class SettingsSystem {
     this.settings = { ...DEFAULT_SETTINGS };
     this.saveToStorage();
     this.emit('changed', { settings: this.settings });
+    // Mirror set(): per-key listeners (e.g. AudioSystem volume updates) must
+    // also react when everything is reset to defaults.
+    for (const key of Object.keys(this.settings) as (keyof GameSettings)[]) {
+      this.emit(`changed:${key as string}`, this.settings[key]);
+    }
   }
 
   private saveToStorage(): void {

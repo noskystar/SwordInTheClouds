@@ -2,6 +2,8 @@ import { Scene } from 'phaser';
 import { uiTextStyle } from '../ui/text-style';
 import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
 import { setupLogicalCamera } from '../utils/camera';
+import { SettingsSystem } from '../systems/settings-system';
+import { AudioSystem } from '../systems/audio-system';
 
 interface GameOverData {
   returnScene?: string;
@@ -10,6 +12,7 @@ interface GameOverData {
 export class GameOverScene extends Scene {
   private returnScene = 'OverworldScene';
   private transitionStarted = false;
+  private audioSystem?: AudioSystem;
 
   constructor() {
     super({ key: 'GameOverScene' });
@@ -17,6 +20,9 @@ export class GameOverScene extends Scene {
 
   create(data?: GameOverData): void {
     setupLogicalCamera(this);
+    this.audioSystem = new AudioSystem(this, new SettingsSystem());
+    this.audioSystem.playBGM('bgm_sorrow');
+    this.events.once('shutdown', () => this.audioSystem?.destroy());
     this.returnScene = this.sanitizeReturnScene(data?.returnScene);
     this.transitionStarted = false;
     this.cameras.main.setBackgroundColor('#1a0505');
@@ -65,6 +71,7 @@ export class GameOverScene extends Scene {
     // R and T are both registered; ignore any second key during the fade.
     if (this.transitionStarted) return;
     this.transitionStarted = true;
+    this.audioSystem?.playSFX('ui_confirm');
 
     this.cameras.main.fadeOut(300, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {

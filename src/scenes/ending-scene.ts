@@ -1,6 +1,8 @@
 import { Scene } from 'phaser';
 import { ENDINGS } from '../systems/ending-system';
 import type { EndingType } from '../types/ending';
+import { SettingsSystem } from '../systems/settings-system';
+import { AudioSystem } from '../systems/audio-system';
 import { uiTextStyle } from '../ui/text-style';
 import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
 import { setupLogicalCamera } from '../utils/camera';
@@ -43,6 +45,7 @@ const ENDING_BADGES: Record<EndingType, string> = {
 
 export class EndingScene extends Scene {
   private endingId!: EndingType;
+  private audioSystem?: AudioSystem;
 
   constructor() {
     super({ key: 'EndingScene' });
@@ -50,6 +53,9 @@ export class EndingScene extends Scene {
 
   create(data?: EndingSceneData): void {
     setupLogicalCamera(this);
+    this.audioSystem = new AudioSystem(this, new SettingsSystem());
+    this.audioSystem.playBGM('bgm_ending');
+    this.events.once('shutdown', () => this.audioSystem?.destroy());
     this.endingId = this.sanitizeEndingId(data?.endingId);
     const ending = ENDINGS.find((e) => e.id === this.endingId);
     const isHidden = ending?.condition.hidden ?? false;
@@ -156,6 +162,7 @@ export class EndingScene extends Scene {
     const leave = (): void => {
       if (leaving) return;
       leaving = true;
+      this.audioSystem?.playSFX('ui_confirm');
       this.cameras.main.fadeOut(500, 0, 0, 0);
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
         this.scene.start('TitleScene');

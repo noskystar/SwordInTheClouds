@@ -1,6 +1,7 @@
 import { Scene } from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
 import { setupLogicalCamera } from '../utils/camera';
+import { BGM_TRACKS, bgmAudioPath } from '../systems/audio-system';
 
 export class BootScene extends Scene {
   constructor() {
@@ -24,6 +25,14 @@ export class BootScene extends Scene {
     this.load.image('bg_meditation_room', 'assets/images/backgrounds/bg_meditation_room.jpg');
     this.load.image('bg_yunlai_town', 'assets/images/backgrounds/bg_yunlai_town.jpg');
     this.load.image('bg_library', 'assets/images/backgrounds/bg_library.jpg');
+    this.load.image('bg_alchemy_hall', 'assets/images/backgrounds/bg_alchemy_hall.jpg');
+
+    // === Audio ===
+    // Original BGM tracks (synthesized by scripts/generate_bgm.py). A missing
+    // file is logged by the loader error handler and the game stays silent.
+    for (const key of BGM_TRACKS) {
+      this.load.audio(key, [bgmAudioPath(key)]);
+    }
 
     // === Player ===
     this.load.image('player_idle', 'assets/images/characters/player/player_idle.png');

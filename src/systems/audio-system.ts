@@ -1,6 +1,62 @@
 import type { Scene } from 'phaser';
 import { SettingsSystem } from './settings-system';
 
+/**
+ * Original BGM tracks synthesized by scripts/generate_bgm.py and shipped in
+ * public/assets/audio/. Keys match the file names (without .mp3).
+ */
+export const BGM_TRACKS = [
+  'bgm_title',
+  'bgm_overworld',
+  'bgm_town',
+  'bgm_meditation',
+  'bgm_battle',
+  'bgm_boss',
+  'bgm_ending',
+  'bgm_sorrow',
+] as const;
+
+export type BgmKey = (typeof BGM_TRACKS)[number];
+
+/** Base URL (relative to the Vite `public/` root) of the BGM tracks. */
+export const BGM_BASE_PATH = 'assets/audio';
+
+export function bgmAudioPath(key: BgmKey): string {
+  return `${BGM_BASE_PATH}/${key}.mp3`;
+}
+
+/** Per-map ambient BGM. Unknown maps fall back to the overworld theme. */
+const MAP_BGM: Record<string, BgmKey> = {
+  yunlai_town: 'bgm_town',
+  baicheng: 'bgm_town',
+  white_city: 'bgm_town',
+  meditation_room: 'bgm_meditation',
+  alchemy_hall: 'bgm_meditation',
+  library: 'bgm_meditation',
+  sword_tomb: 'bgm_sorrow',
+  seal_chamber: 'bgm_sorrow',
+  memory_space: 'bgm_sorrow',
+};
+
+export function selectMapBgm(mapId: string): BgmKey {
+  return MAP_BGM[mapId] ?? 'bgm_overworld';
+}
+
+/** Enemy ids that mark a story/boss encounter even if the group id is odd. */
+const BOSS_ENEMY_IDS = new Set(['xiaohan_sword_clone']);
+
+/**
+ * Pick battle music from the encounter group. Boss fights (group id contains
+ * `boss`, or the group fields a known boss enemy) get the tense boss theme;
+ * everything else gets the standard battle theme.
+ */
+export function selectBattleBgm(groupId: string, enemyIds: string[] = []): BgmKey {
+  const isBoss =
+    groupId.toLowerCase().includes('boss') ||
+    enemyIds.some((id) => BOSS_ENEMY_IDS.has(id) || id.toLowerCase().includes('boss'));
+  return isBoss ? 'bgm_boss' : 'bgm_battle';
+}
+
 type BgmSound =
   | Phaser.Sound.WebAudioSound
   | Phaser.Sound.HTML5AudioSound
@@ -10,6 +66,7 @@ export class AudioSystem {
   private scene: Scene;
   private settingsSystem: SettingsSystem;
   private currentBgm?: BgmSound;
+  private currentBgmKey?: string;
   private readonly handleVolumeChange = (): void => this.updateVolumes();
 
   // Synth tones for placeholder SFX
@@ -57,6 +114,12 @@ export class AudioSystem {
   }
 
   playBGM(key: string): void {
+    // Same track already playing (e.g. re-entering the same map) → keep the
+    // current instance and its playback position instead of restarting.
+    if (this.currentBgm && this.currentBgmKey === key && this.currentBgm.isPlaying) {
+      return;
+    }
+
     this.stopBGM();
 
     // Tolerate missing audio assets: when the key was never loaded (or the
@@ -66,20 +129,32 @@ export class AudioSystem {
     try {
       const bgm = this.scene.sound.add(key, { loop: true }) as BgmSound;
       this.currentBgm = bgm;
+      this.currentBgmKey = key;
       this.updateVolumes();
       bgm.play();
     } catch {
       // Never let audio failures break gameplay
       this.currentBgm = undefined;
+      this.currentBgmKey = undefined;
     }
   }
 
   stopBGM(): void {
     if (this.currentBgm) {
-      this.currentBgm.stop();
-      this.currentBgm.destroy();
+      try {
+        this.currentBgm.stop();
+        this.currentBgm.destroy();
+      } catch {
+        // The scene's sound manager may already have torn the sound down.
+      }
       this.currentBgm = undefined;
     }
+    this.currentBgmKey = undefined;
+  }
+
+  /** The BGM key currently owned by this system (undefined when silent). */
+  getCurrentBgmKey(): string | undefined {
+    return this.currentBgmKey;
   }
 
   /**
