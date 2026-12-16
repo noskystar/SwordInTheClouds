@@ -57,6 +57,11 @@ export class EndingScene extends Scene {
     this.audioSystem.playBGM('bgm_ending');
     this.events.once('shutdown', () => this.audioSystem?.destroy());
     this.endingId = this.sanitizeEndingId(data?.endingId);
+    try {
+      localStorage.setItem('sitc_ng_plus_unlocked', this.endingId);
+    } catch {
+      // 忽略隐私模式/存储不可用
+    }
     const ending = ENDINGS.find((e) => e.id === this.endingId);
     const isHidden = ending?.condition.hidden ?? false;
     const width = GAME_WIDTH;

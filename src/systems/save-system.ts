@@ -132,6 +132,9 @@ export class SaveSystem {
         swordHeart: typeof data.story?.swordHeart === 'number' ? data.story.swordHeart : 0,
         affinity: data.story?.affinity ?? {},
         affection: data.story?.affection ?? {},
+        achievements: Array.isArray(data.story?.achievements)
+          ? data.story.achievements.filter((id): id is string => typeof id === 'string')
+          : [],
       },
     };
   }

@@ -21,6 +21,7 @@ import { SettingsSystem } from '../systems/settings-system';
 import { AudioSystem, selectMapBgm } from '../systems/audio-system';
 import { EndingSystem } from '../systems/ending-system';
 import { AffectionSystem } from '../systems/affection-system';
+import { AchievementSystem } from '../systems/achievement-system';
 import {
   BONDS as STORY_BONDS,
   computeStoryCombatBonus,
@@ -57,6 +58,8 @@ import whiteCityMap from '../data/maps/white_city.json';
 import swordTombMap from '../data/maps/sword_tomb.json';
 import sealGroundsMap from '../data/maps/seal_grounds.json';
 import memorySpaceMap from '../data/maps/memory_space.json';
+import battleGroupsData from '../data/battle-groups.json';
+import enemiesData from '../data/enemies.json';
 
 interface SceneTransitionData {
   mapId?: string;
@@ -140,9 +143,16 @@ export class OverworldScene extends Scene {
   private lastAutoSaveAt = 0;
   private encounterCooldownUntil = 0;
   private pendingMessages: string[] = [];
+  /** 明雷遇敌：当前地图上可见的敌人实体 */
+  private roamingEnemies: { key: string; groupId: string; x: number; y: number; sprite: Phaser.GameObjects.Image }[] = [];
+  /** 本次会话内已击败的明雷（换图/战后保持消失，刷新页面后重生） */
+  private readonly defeatedRoamers = new Set<string>();
+  /** 触发战斗的明雷 key，战斗返回时据此决定是否移除 */
+  private pendingRoamingKey?: string;
   private settingsSystem!: SettingsSystem;
   private audioSystem?: AudioSystem;
   private affectionSystem?: AffectionSystem;
+  private achievementSystem!: AchievementSystem;
   private pauseMenu!: PauseMenu;
   private escKey!: Phaser.Input.Keyboard.Key;
   private touchControls?: TouchControls;
@@ -247,6 +257,7 @@ export class OverworldScene extends Scene {
       }
     }
     this.npcs = [];
+    this.clearRoamingEnemies();
   }
 
   shutdown(): void {
@@ -306,6 +317,11 @@ export class OverworldScene extends Scene {
     }
     // 依据当前剧情剑心值补齐已解锁的剑心剑诀（旧存档也适用）
     this.syncSwordHeartProgression(false);
+
+    // 成就系统：恢复已解锁列表（旧存档缺字段默认空，不崩）
+    const savedAchievements = saved?.story?.achievements;
+    this.achievementSystem = new AchievementSystem();
+    this.achievementSystem.loadUnlocked(Array.isArray(savedAchievements) ? savedAchievements : []);
 
     this.dayNightSystem = new DayNightSystem(saved?.world?.currentTime ?? 360);
     this.questSystem = new QuestSystem(questsData as QuestData[]);
@@ -438,6 +454,7 @@ export class OverworldScene extends Scene {
       }),
       getPosition: () => ({ x: this.player.x, y: this.player.y }),
       currentMapName: () => this.MAP_NAMES[this.currentMapId] ?? this.currentMapId,
+      getAchievements: () => this.achievementSystem.getViews(),
       onSave: () => this.autoSave(),
       exportSaveJSON: () => {
         this.autoSave();
@@ -448,7 +465,7 @@ export class OverworldScene extends Scene {
         if (ok) {
           this.isDialogueOpen = false;
           this.physics.resume();
-          this.time.delayedCall(80, () => this.scene.restart());
+          this.time.delayedCall(80, () => this.scene.restart({}));
         }
         return ok;
       },
@@ -487,6 +504,10 @@ export class OverworldScene extends Scene {
     // 依据恢复后的旗标/任务补齐区域解锁（并刷新迷雾）
     this.refreshAreaUnlocks();
     this.syncQuestProgress();
+    if (this.storyFlags.get('ng_plus') === true && this.storyFlags.get('ng_plus_notice_shown') !== true) {
+      this.storyFlags.set('ng_plus_notice_shown', true);
+      this.pushMessage('新游戏+：你继承了前世的修为、功法与行囊，故事重新开始。');
+    }
     this.autoSave();
     this.flushPendingMessages();
   }
@@ -556,6 +577,7 @@ export class OverworldScene extends Scene {
     }
 
     this.checkMapObjects();
+    this.checkRoamingEnemies();
     this.checkNPCProximity();
     this.checkInteractions();
     this.checkBattleTrigger();
@@ -854,6 +876,7 @@ export class OverworldScene extends Scene {
     this.npcs.forEach((npc) => npc.destroy());
     this.npcs = [];
     this.teleportHints = [];
+    this.clearRoamingEnemies();
 
     // 旧地图的碰撞体与 collider 一并清理，避免重复叠加
     this.playerObstacleCollider?.destroy();
@@ -895,6 +918,7 @@ export class OverworldScene extends Scene {
       }
 
       this.mapLoader.createVisualObjects(this.mapObjects);
+      this.spawnRoamingEnemies();
 
       // Apply teleport zone status and visual feedback
       this.teleportZones.clear();
@@ -1074,12 +1098,72 @@ export class OverworldScene extends Scene {
         return;
       }
 
-      if (obj.type === 'encounter' && obj.battleGroupId) {
-        if (Date.now() < this.encounterCooldownUntil) continue;
-        if (Math.random() < 0.003) {
-          this.startEncounter(obj.battleGroupId);
-          return;
-        }
+    }
+  }
+
+  private clearRoamingEnemies(): void {
+    for (const enemy of this.roamingEnemies) {
+      if (enemy.sprite?.active) enemy.sprite.destroy();
+    }
+    this.roamingEnemies = [];
+  }
+
+  /** 依据地图 encounter 区生成明雷敌人（使用现有敌人立绘），击败后本会话不再出现。 */
+  private spawnRoamingEnemies(): void {
+    this.roamingEnemies = [];
+    const groups = battleGroupsData as { id: string; enemies: string[] }[];
+    const spriteMap: Record<string, string> = {
+      spirit_wolf: 'enemy_wolf',
+      dark_spy: 'enemy_bandit',
+      corrupted_spirit: 'enemy_spirit',
+      wood_spirit: 'enemy_spirit',
+      stone_golem: 'enemy_stone_golem',
+      flame_fox: 'enemy_flame_fox',
+      water_serpent: 'enemy_water_serpent',
+      metal_blade: 'enemy_metal_blade',
+      xiaohan_sword_clone: 'enemy_shadow_clone',
+      tomb_guardian: 'enemy_elder_1',
+      yunshen_boss: 'enemy_elder_1',
+    };
+    const enemyNames = new Map((enemiesData as { id: string; name: string }[]).map((e) => [e.id, e.name]));
+    for (const obj of this.mapObjects) {
+      if (obj.type !== 'encounter' || !obj.battleGroupId) continue;
+      const key = `${this.currentMapId}:${obj.id}`;
+      if (this.defeatedRoamers.has(key)) continue;
+      const cx = obj.x + obj.w / 2;
+      const cy = obj.y + obj.h / 2;
+      const group = groups.find((g) => g.id === obj.battleGroupId);
+      const enemyId = group?.enemies[0] ?? '';
+      let textureKey = spriteMap[enemyId] ?? 'enemy_spirit';
+      if (!this.textures.exists(textureKey)) textureKey = 'enemy_spirit';
+      const sprite = this.add.image(cx, cy, textureKey);
+      sprite.setName('roaming-enemy');
+      sprite.setDisplaySize(22, 22);
+      sprite.setDepth(2);
+      sprite.setData('roamingKey', key);
+      sprite.setData('enemyName', enemyNames.get(enemyId) ?? '敌人');
+      this.tweens.add({
+        targets: sprite,
+        y: cy - 2,
+        duration: 900,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+      this.roamingEnemies.push({ key, groupId: obj.battleGroupId, x: cx, y: cy, sprite });
+    }
+  }
+
+  /** 明雷接触触发：带冷却，避免战后/逃离后立即再次开战。 */
+  private checkRoamingEnemies(): void {
+    if (this.isTransitioning || this.isDialogueOpen || this.pauseMenu?.isVisible()) return;
+    if (!this.player || Date.now() < this.encounterCooldownUntil) return;
+    for (const enemy of this.roamingEnemies) {
+      if (!enemy.sprite?.active) continue;
+      const distance = Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y);
+      if (distance < 18) {
+        this.startEncounter(enemy.groupId, enemy.key);
+        return;
       }
     }
   }
@@ -1146,8 +1230,12 @@ export class OverworldScene extends Scene {
         choices: [...this.storyChoices],
         charactersHelped: [...this.storyCharactersHelped],
         itemsCollected: [...itemsCollected],
+        achievements: this.achievementSystem ? this.achievementSystem.getUnlockedIds() : [],
       },
     };
+    this.checkAchievements();
+    // checkAchievements 可能新解锁成就，重新生成一次快照确保写入存档
+    saveData.story.achievements = this.achievementSystem ? this.achievementSystem.getUnlockedIds() : [];
     this.saveSystem.save(saveData);
     this.lastAutoSaveAt = Date.now();
   }
@@ -1446,6 +1534,23 @@ export class OverworldScene extends Scene {
     this.refreshAreaUnlocks();
     this.autoSave();
   };
+
+  /** 依据当前剧情/等级/好感/任务状态评估成就，新解锁时提示并立即存档。 */
+  private checkAchievements(): void {
+    if (!this.achievementSystem || !this.profile || !this.questSystem) return;
+    const newlyUnlocked = this.achievementSystem.check({
+      flags: Object.fromEntries(this.storyFlags),
+      swordHeart: this.storySwordHeart,
+      affinity: this.getAffinityRecord(),
+      level: this.profile.level,
+      completedQuests: this.questSystem.getCompletedQuests(),
+    });
+    if (newlyUnlocked.length === 0) return;
+    for (const achievement of newlyUnlocked) {
+      this.pushMessage(`成就达成：${achievement.name} — ${achievement.description}`);
+    }
+    this.flushPendingMessages();
+  }
 
   /** 合并剧情好感表与 AffectionSystem 的实时值（羁绊角色以系统值为准）。 */
   private getAffinityRecord(): Record<string, number> {
@@ -1903,6 +2008,17 @@ export class OverworldScene extends Scene {
       this.profile.mp = Math.max(0, Math.min(this.profile.maxMp, Math.round(data.playerMp)));
     }
 
+    if (this.pendingRoamingKey) {
+      if (data.result === 'victory') {
+        this.defeatedRoamers.add(this.pendingRoamingKey);
+      }
+      this.pendingRoamingKey = undefined;
+    }
+    // 战败/逃离后保留明雷，但给予短暂无敌冷却，避免出生点反复卷入战斗
+    if (data.result === 'defeat' || data.result === 'fled') {
+      this.encounterCooldownUntil = Date.now() + 6000;
+    }
+
     if (data.result === 'victory') {
       const exp = data.rewards?.exp ?? 0;
       if (exp > 0) {
@@ -2073,9 +2189,10 @@ export class OverworldScene extends Scene {
     this.dialoguePanel.handleInputTouch();
   }
 
-  private startEncounter(battleGroupId: string): void {
+  private startEncounter(battleGroupId: string, roamingKey?: string): void {
     if (this.isTransitioning) return;
     this.isTransitioning = true;
+    this.pendingRoamingKey = roamingKey;
     this.encounterCooldownUntil = Date.now() + 8000;
     this.autoSave();
 

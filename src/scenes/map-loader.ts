@@ -225,7 +225,7 @@ export class MapLoader {
       if (obj.type === 'interactable' && !obj.id.startsWith('npc_')) {
         const cx = obj.x + obj.w / 2;
         const cy = obj.y + obj.h / 2;
-        const marker = this.scene.add.rectangle(cx, cy, 7, 7, 0xffd166, 0.65);
+        const marker = this.scene.add.rectangle(cx, cy, 7, 7, 0x9fd0ff, 0.65);
         marker.setAngle(45);
         marker.setDepth(0.7);
         marker.setName('interactable-marker-' + obj.id);

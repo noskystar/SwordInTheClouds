@@ -5,6 +5,7 @@ import { AudioSystem } from '../systems/audio-system';
 import { SettingsPanel } from '../ui/settings-panel';
 import { uiTextStyle } from '../ui/text-style';
 import { GAME_WIDTH, GAME_HEIGHT } from '../constants';
+import type { GameSaveData } from '../types/save';
 import { setupLogicalCamera } from '../utils/camera';
 
 interface MenuItem {
@@ -158,8 +159,14 @@ export class TitleScene extends Scene {
     this.menuContainer = this.add.container(0, 0);
 
     const hasSave = this.saveSystem.hasSave();
+    let ngPlusUnlocked = false;
+    try {
+      ngPlusUnlocked = !!localStorage.getItem('sitc_ng_plus_unlocked');
+    } catch {
+      ngPlusUnlocked = false;
+    }
 
-    this.menuData = [
+    const items: MenuItem[] = [
       {
         label: '开始游戏',
         action: () => this.startNewGame(),
@@ -176,6 +183,14 @@ export class TitleScene extends Scene {
         enabled: true,
       },
     ];
+    if (ngPlusUnlocked) {
+      items.splice(2, 0, {
+        label: '新游戏+（继承成长）',
+        action: () => this.startNewGamePlus(),
+        enabled: true,
+      });
+    }
+    this.menuData = items;
 
     const startY = GAME_HEIGHT / 2 + 10;
     const gap = 28;
@@ -263,7 +278,7 @@ export class TitleScene extends Scene {
     if (this.saveSystem.hasSave()) {
       this.saveSystem.delete();
     }
-    this.scene.start('OverworldScene');
+    this.scene.start('OverworldScene', {});
   }
 
   private continueGame(): void {
@@ -283,6 +298,56 @@ export class TitleScene extends Scene {
       playerX: position.x,
       playerY: position.y,
     });
+  }
+
+  /**
+   * NG+：保留上一周目的等级、属性、功法与行囊，重置任务/剧情旗标重新开始；
+   * 已解锁成就保留，可继承部分探索进度。
+   */
+  private startNewGamePlus(): void {
+    const existing = this.saveSystem.load();
+    if (existing?.player?.stats && existing.player.position) {
+      const snapshot = JSON.parse(JSON.stringify(existing)) as GameSaveData;
+      let endingFrom = '';
+      try {
+        endingFrom = localStorage.getItem('sitc_ng_plus_unlocked') ?? '';
+      } catch {
+        endingFrom = '';
+      }
+      const ngSave: GameSaveData = {
+        version: snapshot.version ?? '1.0',
+        timestamp: Date.now(),
+        player: {
+          ...snapshot.player,
+          stats: {
+            ...snapshot.player.stats,
+            hp: snapshot.player.stats.maxHp,
+            mp: snapshot.player.stats.maxMp,
+          },
+          position: { scene: 'gate', x: 0, y: 0 },
+        },
+        inventory: snapshot.inventory ?? { slots: [], equipped: {} },
+        quests: { active: [], completed: [] },
+        world: { unlockedAreas: ['gate', 'main_hall'], currentTime: 360, currentPhase: 'dawn' },
+        story: {
+          flags: { ng_plus: true, ng_plus_from_ending: endingFrom },
+          choices: [],
+          charactersHelped: [],
+          itemsCollected: [],
+          morality: 0,
+          swordHeart: 50,
+          affinity: {},
+          affection: {},
+          achievements: snapshot.story?.achievements ?? [],
+        },
+      };
+      this.saveSystem.delete();
+      this.saveSystem.save(ngSave);
+    } else if (this.saveSystem.hasSave()) {
+      // 没有可继承的存档时退化为普通新游戏
+      this.saveSystem.delete();
+    }
+    this.scene.start('OverworldScene', {});
   }
 
   private openSettings(): void {

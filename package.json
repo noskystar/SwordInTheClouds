@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "validate:data": "node qa-scripts/validate-data.mjs",
-    "test:e2e": "E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-final.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-battle.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-systems.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-map-portals.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-playthrough.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-branches.mjs"
+    "test:e2e": "E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-final.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-battle.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-systems.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-map-portals.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-playthrough.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-branches.mjs && E2E_BASE=http://127.0.0.1:4173 node qa-scripts/e2e-expansion.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",

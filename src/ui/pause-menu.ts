@@ -39,6 +39,7 @@ export interface PauseMenuDeps {
   settingsSystem: SettingsSystem;
   profile: PlayerProfile;
   getStory: () => PauseMenuStoryState;
+  getAchievements?: () => { id: string; name: string; description: string; unlocked: boolean }[];
   getPosition: () => { x: number; y: number };
   currentMapName: () => string;
   onSave: () => void;
@@ -67,7 +68,7 @@ interface SkillInfo {
   isUltimate?: boolean;
 }
 
-const TABS = ['状态', '背包', '装备', '技能', '任务', '因果簿', '合成', '设置', '存档', '羁绊', '剑心'];
+const TABS = ['状态', '背包', '装备', '技能', '任务', '因果簿', '合成', '设置', '存档', '羁绊', '剑心', '成就'];
 /** 前 9 个为核心页签，保持原有 Tab 键循环行为；羁绊/剑心可用方向键、数字键与触摸进入。 */
 const CORE_TAB_COUNT = 9;
 const TAB_X = 20;
@@ -329,6 +330,7 @@ export class PauseMenu extends Phaser.GameObjects.Container {
       case 8: this.renderSave(); break;
       case 9: this.renderBonds(); break;
       case 10: this.renderSwordHeart(); break;
+      case 11: this.renderAchievements(); break;
     }
   }
 
@@ -1010,6 +1012,25 @@ export class PauseMenu extends Phaser.GameObjects.Container {
     });
   }
 
+  // ------------------------------------------------------------ achievements
+
+  private renderAchievements(): void {
+    const list = this.deps.getAchievements?.() ?? [];
+    const unlockedCount = list.filter((a) => a.unlocked).length;
+    this.addText(34, 74, `成就 · 已达成 ${unlockedCount}/${list.length}`, 12, '#ffe08a', true);
+    this.addText(572, 76, '达成后自动存档并保留于「存档」', 8, '#9fd0ff').setOrigin(1, 0);
+    list.forEach((achievement, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const x = 32 + col * 288;
+      const y = 94 + row * 39;
+      this.addRect(x, y, 278, 35, achievement.unlocked ? 0x12243a : 0x10151f, 0.9, achievement.unlocked ? 0x4a79b0 : 0x26364f);
+      this.addText(x + 8, y + 3, `${achievement.unlocked ? '✓' : '·'} ${achievement.name}`, 10, achievement.unlocked ? '#8fd694' : '#8794a8', true);
+      this.addText(x + 270, y + 4, achievement.unlocked ? '已达成' : '未达成', 8, achievement.unlocked ? '#9fd0ff' : '#63738d').setOrigin(1, 0);
+      this.addText(x + 8, y + 19, achievement.description, 8, achievement.unlocked ? '#aab8ca' : '#63738d', false, 262);
+    });
+  }
+
   // ----------------------------------------------------------- sword heart
 
   private renderSwordHeart(): void {
@@ -1120,6 +1141,11 @@ export class PauseMenu extends Phaser.GameObjects.Container {
     if (code === 'Minus') {
       event.preventDefault();
       this.selectTab(10);
+      return;
+    }
+    if (code === 'Equal') {
+      event.preventDefault();
+      this.selectTab(11);
       return;
     }
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Space', 'Tab'].includes(code)) return;

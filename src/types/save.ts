@@ -51,6 +51,8 @@ export interface StorySaveData {
   swordHeart: number;
   affinity: Record<string, number>;
   affection?: Record<string, number>;
+  /** Unlocked achievement ids (optional for older saves). */
+  achievements?: string[];
 }
 
 export interface GameSaveData {

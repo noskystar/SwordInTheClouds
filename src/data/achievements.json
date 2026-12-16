@@ -1,0 +1,68 @@
+[
+  {
+    "id": "first_step",
+    "name": "初入天剑宗",
+    "description": "完成第一章「初入天剑宗」，拿到残缺地图。",
+    "condition": { "flags": ["chapter1_complete"] }
+  },
+  {
+    "id": "chapter2_clear",
+    "name": "暗流涌动",
+    "description": "完成第二章主线「暗流涌动」。",
+    "condition": { "questCompleted": "main_chapter2" }
+  },
+  {
+    "id": "chapter3_clear",
+    "name": "白城问心",
+    "description": "完成第三章主线并回答心象的最终一问。",
+    "condition": { "flags": ["chapter3_complete"] }
+  },
+  {
+    "id": "alchemy_truth",
+    "name": "炉火之证",
+    "description": "在灵丹殿密室取得人丹证物。",
+    "condition": { "flags": ["human_pill_evidence_found"] }
+  },
+  {
+    "id": "brother_secret",
+    "name": "同门之诺",
+    "description": "完成支线「大师兄的秘密」，获得大师兄的信物。",
+    "condition": { "flags": ["knows_brother_secret"] }
+  },
+  {
+    "id": "cat_home",
+    "name": "灵猫归家",
+    "description": "完成支线「寻找灵猫」，把团子带回陈师妹身边。",
+    "condition": { "flags": ["side_missing_cat_delivered"] }
+  },
+  {
+    "id": "sword_heart_clear",
+    "name": "剑心通明",
+    "description": "剑心值达到 90，领悟剑心剑诀「万剑归宗」。",
+    "condition": { "minSwordHeart": 90 }
+  },
+  {
+    "id": "bond_friend",
+    "name": "同门相知",
+    "description": "与任意一位同门的好感度达到 60。",
+    "condition": { "minAffection": 60 }
+  },
+  {
+    "id": "seal_breaker",
+    "name": "斩断因果",
+    "description": "在封印之地击败云深子。",
+    "condition": { "flags": ["ch3_boss_defeated"] }
+  },
+  {
+    "id": "golden_core",
+    "name": "金丹初成",
+    "description": "角色等级达到 12。",
+    "condition": { "minLevel": 12 }
+  },
+  {
+    "id": "five_paths",
+    "name": "问道五途",
+    "description": "抵达五种结局中的任意一种。",
+    "condition": { "anyFlags": ["final_choice_made", "ch3_final_choice_made"] }
+  }
+]
