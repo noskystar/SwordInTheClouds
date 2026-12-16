@@ -1,0 +1,112 @@
+{
+  "characters": [
+    {
+      "id": "xiaohan",
+      "name": "萧寒",
+      "title": "大师兄",
+      "description": "外冷内热的剑修，独自守着后山禁地的秘密。",
+      "defaultAffection": 0,
+      "events": [
+        { "threshold": 20, "title": "冷面之下", "description": "他不再对你冷眼相待，偶尔会在剑法上点拨你一两句。" },
+        { "threshold": 60, "title": "剑心相照", "description": "萧寒向你吐露了独自守山的缘由与魔道探子的踪迹。" },
+        { "threshold": 100, "title": "生死同门", "description": "若有一日山倾，他会毫不犹豫站在你身侧。" }
+      ]
+    },
+    {
+      "id": "hongxiao",
+      "name": "红绡",
+      "title": "二师姐 · 灵丹殿主",
+      "description": "灵丹殿的炼丹师，笑意温柔，袖口却总带着淡淡铁腥。",
+      "defaultAffection": 0,
+      "events": [
+        { "threshold": 20, "title": "丹房来客", "description": "红绡开始允许你留在灵丹殿看她炼一炉养气丹。" },
+        { "threshold": 60, "title": "炉火之下", "description": "她承认自己被师父所逼，只求你莫连累无辜的药童。" },
+        { "threshold": 100, "title": "同担因果", "description": "她将珍藏的丹方交给你，说若你此去不回，便由她赎罪。" }
+      ]
+    },
+    {
+      "id": "moyan",
+      "name": "墨言",
+      "title": "三师兄 · 万卷楼常客",
+      "description": "沉迷典籍与阵法的书生修士，寡言却心思缜密。",
+      "defaultAffection": 0,
+      "events": [
+        { "threshold": 20, "title": "同阅残卷", "description": "墨言愿意与你分享他在万卷楼抄录的旧闻。" },
+        { "threshold": 60, "title": "暗格之约", "description": "他把《云深秘录》的来历原原本本告诉了你。" },
+        { "threshold": 100, "title": "以书为誓", "description": "墨言许诺：无论宗门如何，他都会替你记下真相。" }
+      ]
+    },
+    {
+      "id": "baizhi",
+      "name": "白芷",
+      "title": "四师姐",
+      "description": "活泼跳脱的师姐，最喜欢拉着人去后山看灵兽。",
+      "defaultAffection": 0,
+      "events": [
+        { "threshold": 20, "title": "后山之约", "description": "白芷把后山灵兽出没的小径画成图塞给你。" },
+        { "threshold": 60, "title": "护短同门", "description": "有人非议你时，白芷第一个站出来替你说话。" },
+        { "threshold": 100, "title": "并肩而行", "description": "白芷说：不管前路多险，带上她一个总归热闹些。" }
+      ]
+    },
+    {
+      "id": "xuetuan",
+      "name": "雪团",
+      "title": "后山灵兽 · 同行伙伴",
+      "description": "只有你能看见的白色灵团，记得很多年前的事。",
+      "defaultAffection": 0,
+      "events": [
+        { "threshold": 20, "title": "灵兽亲近", "description": "雪团开始主动蹭你的掌心，战斗中也会护你周全。" },
+        { "threshold": 60, "title": "旧主记忆", "description": "雪团断断续续说起它曾经的主人，与剑冢有关。" },
+        { "threshold": 100, "title": "千年之约", "description": "它终于想起：千年前守在封印旁的，也是你。" }
+      ]
+    },
+    {
+      "id": "yunshen",
+      "name": "云深子",
+      "title": "师父 · 天剑宗宗主",
+      "description": "温和威严的师父，眼底藏着千年不散的阴影。",
+      "defaultAffection": 0,
+      "events": [
+        { "threshold": 20, "title": "关门弟子", "description": "云深子在人前称你为最得意的关门弟子。" },
+        { "threshold": 60, "title": "旧影重叠", "description": "他偶尔望着你出神，像在看很久以前的某个人。" },
+        { "threshold": 100, "title": "千年一问", "description": "他问你：若再来一次，可还愿为这些凡人拔剑？" }
+      ]
+    },
+    {
+      "id": "chen_meimei",
+      "name": "陈师妹",
+      "title": "外门师妹 · 灵猫主人",
+      "description": "养着灵猫「团子」的小师妹，总在居所门口晒太阳。",
+      "defaultAffection": 0,
+      "events": [
+        { "threshold": 20, "title": "小鱼干之谢", "description": "陈师妹常塞给你一包晒好的小鱼干，说团子也爱吃。" },
+        { "threshold": 60, "title": "灵猫报恩", "description": "团子不知从哪儿叼来一枚带灵气的旧铜钱放到你脚边。" },
+        { "threshold": 100, "title": "居所灯火", "description": "她说无论你走多远，弟子居所永远给你留一盏灯。" }
+      ]
+    },
+    {
+      "id": "li_shixiong",
+      "name": "李师兄",
+      "title": "外门师兄",
+      "description": "谨慎寡言的外门弟子，暗中留意着周铁柱的失踪。",
+      "defaultAffection": 0,
+      "events": [
+        { "threshold": 20, "title": "同门之托", "description": "李师兄把周铁柱失踪的线索托付给了你。" },
+        { "threshold": 60, "title": "暗查同盟", "description": "他答应继续暗中查访丹堂，与你互通消息。" },
+        { "threshold": 100, "title": "守口如瓶", "description": "李师兄说：你查到的真相，他至死不会对外人吐露半字。" }
+      ]
+    },
+    {
+      "id": "yaotong",
+      "name": "药童小满",
+      "title": "灵丹殿药童",
+      "description": "胆小却心善的孩子，被师父的规矩吓得不敢多言。",
+      "defaultAffection": 0,
+      "events": [
+        { "threshold": 20, "title": "把风的约定", "description": "小满鼓起勇气答应替你把风，不再只顾发抖。" },
+        { "threshold": 60, "title": "不再害怕", "description": "小满说等事情了结，想跟你学认草药，不再碰丹炉。" },
+        { "threshold": 100, "title": "新生的路", "description": "他终于敢抬头看你：师姐，我以后也想做个好人。" }
+      ]
+    }
+  ]
+}

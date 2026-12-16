@@ -1,0 +1,380 @@
+{
+  "id": "side_quests",
+  "title": "支线：同门之托",
+  "startNodeId": "sq_brother_offer",
+  "nodes": {
+    "sq_brother_offer": {
+      "id": "sq_brother_offer",
+      "speaker": "李师兄",
+      "text": "小师妹来得正好。周铁柱已失踪三日，有人说见他往丹堂去了；可我又撞见大师兄深夜独自往后山深处走，神情很不对劲。你若肯帮忙，便去后山最深处看看大师兄在做什么。",
+      "options": [
+        {
+          "id": "accept",
+          "text": "我去后山看看大师兄。",
+          "effects": [
+            { "type": "start_quest", "questId": "side_brother_secret" },
+            { "type": "set_flag", "flag": "side_brother_secret_accepted", "value": true },
+            { "type": "change_affinity", "npcId": "li_shixiong", "delta": 5 }
+          ],
+          "nextNodeId": "sq_brother_accept"
+        },
+        {
+          "id": "ask_clue",
+          "text": "大师兄最近有什么异样？",
+          "effects": [],
+          "nextNodeId": "sq_brother_clue"
+        },
+        {
+          "id": "later",
+          "text": "我先准备一下。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_brother_clue": {
+      "id": "sq_brother_clue",
+      "speaker": "李师兄",
+      "text": "他每次回来，袖口都带着一股冷冽的铁腥味，像是刚从埋剑的地方出来。后山最深处本不应有那种味道……周铁柱失踪的事，我也一直放不下。",
+      "options": [
+        {
+          "id": "accept",
+          "text": "两件事我都记下了。我先去后山。",
+          "effects": [
+            { "type": "start_quest", "questId": "side_brother_secret" },
+            { "type": "set_flag", "flag": "side_brother_secret_accepted", "value": true },
+            { "type": "change_affinity", "npcId": "li_shixiong", "delta": 5 }
+          ],
+          "nextNodeId": "sq_brother_accept"
+        },
+        {
+          "id": "ask_missing",
+          "text": "周铁柱的事，你还知道什么？",
+          "effects": [],
+          "nextNodeId": "sq_brother_missing"
+        },
+        {
+          "id": "later",
+          "text": "容我再想想。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_brother_missing": {
+      "id": "sq_brother_missing",
+      "speaker": "李师兄",
+      "text": "他临走前说要去丹堂附近采药。丹堂偶尔会飘出血腥味……你若查丹堂，千万小心红绡师姐。但眼下，我更担心大师兄。",
+      "options": [
+        {
+          "id": "accept",
+          "text": "我先去后山看看大师兄。",
+          "effects": [
+            { "type": "start_quest", "questId": "side_brother_secret" },
+            { "type": "set_flag", "flag": "side_brother_secret_accepted", "value": true },
+            { "type": "change_affinity", "npcId": "li_shixiong", "delta": 5 }
+          ],
+          "nextNodeId": "sq_brother_accept"
+        },
+        {
+          "id": "later",
+          "text": "我记下了，回头再说。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_brother_accept": {
+      "id": "sq_brother_accept",
+      "speaker": "李师兄",
+      "text": "后山最深处，靠近那片断崖的地方。若见势不对，立刻回来。我……会在居所等你的消息。",
+      "options": [
+        {
+          "id": "go",
+          "text": "我这就去。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_brother_progress": {
+      "id": "sq_brother_progress",
+      "speaker": "李师兄",
+      "text": "大师兄就在后山最深处。记住，别惊动不该惊动的人。若真遇上魔道中人，也别逞强。",
+      "options": [
+        {
+          "id": "go",
+          "text": "我再去看看。",
+          "effects": [],
+          "nextNodeId": ""
+        },
+        {
+          "id": "ask_missing",
+          "text": "周铁柱失踪与丹堂有关吗？",
+          "effects": [],
+          "nextNodeId": "sq_brother_missing"
+        }
+      ]
+    },
+    "sq_brother_retry": {
+      "id": "sq_brother_retry",
+      "speaker": "李师兄",
+      "text": "你说后山有魔道探子埋伏？他们既是冲着大师兄来的，也不能留。可要小心，他们未必只有一人。",
+      "options": [
+        {
+          "id": "fight",
+          "text": "我这就去会会他们。",
+          "effects": [
+            { "type": "start_battle", "enemyGroupId": "side_brother_ambush" }
+          ],
+          "nextNodeId": "sq_battle_wait"
+        },
+        {
+          "id": "rest",
+          "text": "先让我调息片刻。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_brother_done": {
+      "id": "sq_brother_done",
+      "speaker": "李师兄",
+      "text": "你平安回来就好。大师兄把信物交给了你，看来他终于肯信一个人了。周铁柱的事，我会继续暗中查——你也要小心云深子。",
+      "options": [
+        {
+          "id": "promise",
+          "text": "总有一天，我会把真相查清。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_brother_find": {
+      "id": "sq_brother_find",
+      "speaker": "萧寒",
+      "text": "……你竟找到这里来了。后山近日有魔道探子窥伺，我正暗中排查，不想把你卷进来。既然你已经看见，就别退。",
+      "options": [
+        {
+          "id": "stand",
+          "text": "我不退。魔道探子在哪？",
+          "effects": [
+            { "type": "set_flag", "flag": "side_brother_secret_found", "value": true },
+            { "type": "change_affinity", "npcId": "xiaohan", "delta": 3 }
+          ],
+          "nextNodeId": "sq_brother_ambush_intro"
+        },
+        {
+          "id": "leave",
+          "text": "我……先离开。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_brother_ambush_intro": {
+      "id": "sq_brother_ambush_intro",
+      "speaker": "萧寒",
+      "text": "他们已经来了。两人，皆是魔道暗桩。你替我守住退路——让我看看你的剑。",
+      "options": [
+        {
+          "id": "fight",
+          "text": "拔剑迎敌。",
+          "effects": [
+            { "type": "start_battle", "enemyGroupId": "side_brother_ambush" }
+          ],
+          "nextNodeId": "sq_battle_wait"
+        },
+        {
+          "id": "wait",
+          "text": "容我准备片刻。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_battle_wait": {
+      "id": "sq_battle_wait",
+      "speaker": "旁白",
+      "text": "（战斗结束后返回）",
+      "options": [
+        {
+          "id": "continue",
+          "text": "继续",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_cat_offer": {
+      "id": "sq_cat_offer",
+      "speaker": "陈师妹",
+      "text": "师姐！你有没有看见我的灵猫「团子」？它昨天还在居所门口晒太阳，今早就不见了……有人说它最爱去大殿的香炉边打盹。你能帮我找找吗？",
+      "options": [
+        {
+          "id": "accept",
+          "text": "我帮你找。",
+          "effects": [
+            { "type": "start_quest", "questId": "side_missing_cat" },
+            { "type": "set_flag", "flag": "side_missing_cat_accepted", "value": true },
+            { "type": "change_affinity", "npcId": "chen_meimei", "delta": 5 }
+          ],
+          "nextNodeId": "sq_cat_accept"
+        },
+        {
+          "id": "ask_hint",
+          "text": "它平时喜欢去哪儿？",
+          "effects": [],
+          "nextNodeId": "sq_cat_hint"
+        },
+        {
+          "id": "later",
+          "text": "我待会儿帮你留意。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_cat_hint": {
+      "id": "sq_cat_hint",
+      "speaker": "陈师妹",
+      "text": "它叫团子，最贪暖。大殿南侧那排香炉旁，有一块晒得到太阳的蒲团，它总爱缩在那儿。若看见一团雪白的绒毛，就是它了。",
+      "options": [
+        {
+          "id": "accept",
+          "text": "包在我身上。",
+          "effects": [
+            { "type": "start_quest", "questId": "side_missing_cat" },
+            { "type": "set_flag", "flag": "side_missing_cat_accepted", "value": true },
+            { "type": "change_affinity", "npcId": "chen_meimei", "delta": 5 }
+          ],
+          "nextNodeId": "sq_cat_accept"
+        },
+        {
+          "id": "later",
+          "text": "我记下了。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_cat_accept": {
+      "id": "sq_cat_accept",
+      "speaker": "陈师妹",
+      "text": "谢谢你！它右耳尖有一撮淡金色的毛，很好认。找到后记得带它回来，我给它留了小鱼干。",
+      "options": [
+        {
+          "id": "go",
+          "text": "我这就去大殿看看。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_cat_progress": {
+      "id": "sq_cat_progress",
+      "speaker": "陈师妹",
+      "text": "大殿南侧、香炉边……它一定又贪睡忘了回家。师姐，拜托你了。",
+      "options": [
+        {
+          "id": "go",
+          "text": "我再去找找。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_cat_found": {
+      "id": "sq_cat_found",
+      "speaker": "旁白",
+      "text": "香炉边，一团雪白的灵猫正蜷在蒲团上睡得正香。听见脚步，它懒洋洋地睁开眼，右耳尖那撮淡金色的毛在日光里轻轻一颤。是团子。",
+      "options": [
+        {
+          "id": "pick",
+          "text": "抱起团子，带它回弟子居所。",
+          "effects": [
+            { "type": "set_flag", "flag": "side_missing_cat_found", "value": true },
+            { "type": "change_affinity", "npcId": "chen_meimei", "delta": 3 }
+          ],
+          "nextNodeId": "sq_cat_found_pick"
+        },
+        {
+          "id": "watch",
+          "text": "先不惊动它，回去告诉陈师妹。",
+          "effects": [
+            { "type": "set_flag", "flag": "side_missing_cat_found", "value": true }
+          ],
+          "nextNodeId": "sq_cat_found_watch"
+        }
+      ]
+    },
+    "sq_cat_found_pick": {
+      "id": "sq_cat_found_pick",
+      "speaker": "旁白",
+      "text": "团子在你怀里发出满足的呼噜声。它似乎一点也不怕生，只把尾巴绕上了你的手腕。",
+      "options": [
+        {
+          "id": "back",
+          "text": "回去找陈师妹。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_cat_found_watch": {
+      "id": "sq_cat_found_watch",
+      "speaker": "旁白",
+      "text": "你记下团子的位置，转身往弟子居所走去。",
+      "options": [
+        {
+          "id": "back",
+          "text": "回去找陈师妹。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_cat_return": {
+      "id": "sq_cat_return",
+      "speaker": "陈师妹",
+      "text": "团子！你总算回来了——咦，师姐，它没挠你吧？它呀，只对坏人伸爪子。",
+      "options": [
+        {
+          "id": "deliver",
+          "text": "它很乖。下次可要看紧些。",
+          "effects": [
+            { "type": "set_flag", "flag": "side_missing_cat_delivered", "value": true },
+            { "type": "change_affinity", "npcId": "chen_meimei", "delta": 5 }
+          ],
+          "nextNodeId": "sq_cat_reward"
+        }
+      ]
+    },
+    "sq_cat_reward": {
+      "id": "sq_cat_reward",
+      "speaker": "陈师妹",
+      "text": "谢谢你，师姐。这几根它换毛时掉下的灵猫毛发你收着，听说能安神辟邪。等它再长大些，我让它去陪你闯荡！",
+      "options": [
+        {
+          "id": "promise",
+          "text": "好，一言为定。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "sq_cat_done": {
+      "id": "sq_cat_done",
+      "speaker": "陈师妹",
+      "text": "团子现在每天跟着我去药园，可乖了。师姐若路过，记得来摸它。",
+      "options": [
+        {
+          "id": "ok",
+          "text": "好。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    }
+  }
+}

@@ -108,5 +108,25 @@
     "targetType": "single",
     "element": "earth",
     "isUltimate": false
+  },
+  {
+    "id": "remote_sword_qi",
+    "name": "剑气化形",
+    "description": "剑心5级解封：剑气离体而出，隔空斩击敌人",
+    "mpCost": 18,
+    "power": 42,
+    "targetType": "single",
+    "element": "metal",
+    "isUltimate": false
+  },
+  {
+    "id": "sword_domain",
+    "name": "剑域·万剑归宗",
+    "description": "剑心10级解封：万剑齐发，攻击全体敌人",
+    "mpCost": 30,
+    "power": 60,
+    "targetType": "all",
+    "element": "metal",
+    "isUltimate": false
   }
 ]

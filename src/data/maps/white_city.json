@@ -1,0 +1,93 @@
+{
+  "width": 30,
+  "height": 20,
+  "tileWidth": 16,
+  "tileHeight": 16,
+  "spawnPoint": {
+    "x": 240,
+    "y": 272
+  },
+  "bg": "bg_white_city",
+  "layers": {
+    "ground": {
+      "type": "ground",
+      "fill": "stone"
+    },
+    "collision": {
+      "type": "collision",
+      "rects": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 30,
+          "h": 1
+        },
+        {
+          "x": 0,
+          "y": 19,
+          "w": 30,
+          "h": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 20
+        },
+        {
+          "x": 29,
+          "y": 0,
+          "w": 1,
+          "h": 20
+        },
+        {
+          "x": 4,
+          "y": 5,
+          "w": 6,
+          "h": 4
+        },
+        {
+          "x": 20,
+          "y": 5,
+          "w": 6,
+          "h": 4
+        }
+      ]
+    },
+    "objects": {
+      "type": "objects",
+      "items": [
+        {
+          "id": "wc_to_sword_tomb",
+          "type": "teleport",
+          "x": 216,
+          "y": 24,
+          "w": 48,
+          "h": 32,
+          "target": "sword_tomb",
+          "targetX": 256,
+          "targetY": 304
+        },
+        {
+          "id": "npc_ch3_guide",
+          "type": "interactable",
+          "x": 232,
+          "y": 184,
+          "w": 16,
+          "h": 24
+        },
+        {
+          "id": "wc_to_alchemy",
+          "type": "teleport",
+          "x": 24,
+          "y": 264,
+          "w": 48,
+          "h": 32,
+          "target": "alchemy_secret_room",
+          "targetX": 24,
+          "targetY": 80
+        }
+      ]
+    }
+  }
+}

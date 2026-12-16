@@ -35,6 +35,7 @@ const MAP_BGM: Record<string, BgmKey> = {
   library: 'bgm_meditation',
   sword_tomb: 'bgm_sorrow',
   seal_chamber: 'bgm_sorrow',
+  seal_grounds: 'bgm_sorrow',
   memory_space: 'bgm_sorrow',
 };
 

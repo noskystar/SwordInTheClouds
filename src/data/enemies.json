@@ -11,9 +11,16 @@
     "element": "wood",
     "expReward": 15,
     "dropItems": [
-      { "itemId": "herb", "chance": 0.5, "minQuantity": 1, "maxQuantity": 2 }
+      {
+        "itemId": "herb",
+        "chance": 0.5,
+        "minQuantity": 1,
+        "maxQuantity": 2
+      }
     ],
-    "skills": ["vine_bind"],
+    "skills": [
+      "vine_bind"
+    ],
     "color": 3381555
   },
   {
@@ -28,9 +35,16 @@
     "element": "earth",
     "expReward": 25,
     "dropItems": [
-      { "itemId": "stone_shard", "chance": 0.4, "minQuantity": 1, "maxQuantity": 1 }
+      {
+        "itemId": "stone_shard",
+        "chance": 0.4,
+        "minQuantity": 1,
+        "maxQuantity": 1
+      }
     ],
-    "skills": ["stone_slam"],
+    "skills": [
+      "stone_slam"
+    ],
     "color": 9605778
   },
   {
@@ -45,9 +59,16 @@
     "element": "fire",
     "expReward": 30,
     "dropItems": [
-      { "itemId": "fire_crystal", "chance": 0.3, "minQuantity": 1, "maxQuantity": 1 }
+      {
+        "itemId": "fire_crystal",
+        "chance": 0.3,
+        "minQuantity": 1,
+        "maxQuantity": 1
+      }
     ],
-    "skills": ["flame_burst"],
+    "skills": [
+      "flame_burst"
+    ],
     "color": 16082491
   },
   {
@@ -62,9 +83,16 @@
     "element": "water",
     "expReward": 35,
     "dropItems": [
-      { "itemId": "water_pearl", "chance": 0.25, "minQuantity": 1, "maxQuantity": 1 }
+      {
+        "itemId": "water_pearl",
+        "chance": 0.25,
+        "minQuantity": 1,
+        "maxQuantity": 1
+      }
     ],
-    "skills": ["tidal_wave"],
+    "skills": [
+      "tidal_wave"
+    ],
     "color": 3553599
   },
   {
@@ -79,9 +107,16 @@
     "element": "metal",
     "expReward": 40,
     "dropItems": [
-      { "itemId": "metal_scrap", "chance": 0.35, "minQuantity": 1, "maxQuantity": 2 }
+      {
+        "itemId": "metal_scrap",
+        "chance": 0.35,
+        "minQuantity": 1,
+        "maxQuantity": 2
+      }
     ],
-    "skills": ["slash_metal"],
+    "skills": [
+      "slash_metal"
+    ],
     "color": 13421772
   },
   {
@@ -96,9 +131,17 @@
     "element": "metal",
     "expReward": 100,
     "dropItems": [
-      { "itemId": "basic_sword_manual", "chance": 1.0, "minQuantity": 1, "maxQuantity": 1 }
+      {
+        "itemId": "basic_sword_manual",
+        "chance": 1,
+        "minQuantity": 1,
+        "maxQuantity": 1
+      }
     ],
-    "skills": ["slash_metal", "sword_intent_gather"],
+    "skills": [
+      "slash_metal",
+      "sword_intent_gather"
+    ],
     "color": 10066329
   },
   {
@@ -113,9 +156,16 @@
     "element": "water",
     "expReward": 35,
     "dropItems": [
-      { "itemId": "dark_cloth", "chance": 0.3, "minQuantity": 1, "maxQuantity": 1 }
+      {
+        "itemId": "dark_cloth",
+        "chance": 0.3,
+        "minQuantity": 1,
+        "maxQuantity": 1
+      }
     ],
-    "skills": ["shadow_strike"],
+    "skills": [
+      "shadow_strike"
+    ],
     "color": 4473924
   },
   {
@@ -130,9 +180,16 @@
     "element": "wood",
     "expReward": 28,
     "dropItems": [
-      { "itemId": "wolf_fang", "chance": 0.4, "minQuantity": 1, "maxQuantity": 1 }
+      {
+        "itemId": "wolf_fang",
+        "chance": 0.4,
+        "minQuantity": 1,
+        "maxQuantity": 1
+      }
     ],
-    "skills": ["bite"],
+    "skills": [
+      "bite"
+    ],
     "color": 10066329
   },
   {
@@ -147,9 +204,53 @@
     "element": "earth",
     "expReward": 45,
     "dropItems": [
-      { "itemId": "corrupted_essence", "chance": 0.25, "minQuantity": 1, "maxQuantity": 1 }
+      {
+        "itemId": "corrupted_essence",
+        "chance": 0.25,
+        "minQuantity": 1,
+        "maxQuantity": 1
+      }
     ],
-    "skills": ["corruption"],
+    "skills": [
+      "corruption"
+    ],
     "color": 52224
+  },
+  {
+    "id": "tomb_guardian",
+    "name": "剑冢守灵·无涯",
+    "level": 7,
+    "maxHp": 210,
+    "maxMp": 60,
+    "attack": 26,
+    "defense": 12,
+    "speed": 95,
+    "element": "metal",
+    "expReward": 150,
+    "dropItems": [],
+    "skills": [
+      "slash_metal",
+      "sword_intent_gather"
+    ],
+    "color": 10197915
+  },
+  {
+    "id": "yunshen_boss",
+    "name": "云深子",
+    "level": 9,
+    "maxHp": 320,
+    "maxMp": 90,
+    "attack": 32,
+    "defense": 15,
+    "speed": 105,
+    "element": "metal",
+    "expReward": 300,
+    "dropItems": [],
+    "skills": [
+      "corruption",
+      "shadow_strike",
+      "sword_intent_gather"
+    ],
+    "color": 2829099
   }
 ]

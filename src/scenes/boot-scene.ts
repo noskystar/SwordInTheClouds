@@ -26,6 +26,10 @@ export class BootScene extends Scene {
     this.load.image('bg_yunlai_town', 'assets/images/backgrounds/bg_yunlai_town.jpg');
     this.load.image('bg_library', 'assets/images/backgrounds/bg_library.jpg');
     this.load.image('bg_alchemy_hall', 'assets/images/backgrounds/bg_alchemy_hall.jpg');
+    this.load.image('bg_white_city', 'assets/images/backgrounds/bg_white_city.jpg');
+    this.load.image('bg_sword_tomb', 'assets/images/backgrounds/bg_sword_tomb.jpg');
+    this.load.image('bg_seal_grounds', 'assets/images/backgrounds/bg_seal_grounds.jpg');
+    this.load.image('bg_memory_space', 'assets/images/backgrounds/bg_memory_space.jpg');
 
     // === Audio ===
     // Original BGM tracks (synthesized by scripts/generate_bgm.py). A missing

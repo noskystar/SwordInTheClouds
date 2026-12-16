@@ -1595,6 +1595,9 @@ export class BattleScene extends Scene {
       ch1_woods: 'bg_battle_forest',
       ch1_deep_woods: 'bg_battle_forest',
       ch1_corruption: 'bg_battle_cave',
+      side_brother_ambush: 'bg_battle_forest',
+      ch3_tomb_guardian: 'bg_battle_cave',
+      ch3_boss_yunshen: 'bg_battle_hall',
     };
     return bgMap[battleGroupId] ?? 'bg_battle_forest';
   }
@@ -1611,6 +1614,8 @@ export class BattleScene extends Scene {
       water_serpent: 'enemy_water_serpent',
       metal_blade: 'enemy_metal_blade',
       xiaohan_sword_clone: 'enemy_shadow_clone',
+      tomb_guardian: 'enemy_elder_1',
+      yunshen_boss: 'enemy_elder_1',
     };
     return spriteMap[enemyId] ?? null;
   }

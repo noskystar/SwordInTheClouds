@@ -4,6 +4,9 @@ import { NPC, type NPCConfig } from '../entities/npc';
 import { DialogueSystem } from '../systems/dialogue-system';
 import { DialoguePanel } from '../ui/dialogue-panel';
 import chapter1Dialogue from '../data/dialogues/chapter1.json';
+import alchemyDialogue from '../data/dialogues/alchemy.json';
+import chapter3Dialogue from '../data/dialogues/chapter3.json';
+import sideQuestsDialogue from '../data/dialogues/side-quests.json';
 import type { DialogueData } from '../types/dialogue';
 import type { QuestData } from '../types/quest';
 import type { PlayerBattleStats } from '../systems/battle-system';
@@ -17,6 +20,13 @@ import { EquipmentSystem } from '../systems/equipment-system';
 import { SettingsSystem } from '../systems/settings-system';
 import { AudioSystem, selectMapBgm } from '../systems/audio-system';
 import { EndingSystem } from '../systems/ending-system';
+import { AffectionSystem } from '../systems/affection-system';
+import {
+  BONDS as STORY_BONDS,
+  computeStoryCombatBonus,
+  getSkillDisplayName,
+  getSwordHeartStatus,
+} from '../systems/story-progression';
 import type { EndingType } from '../types/ending';
 import type { GameSaveData } from '../types/save';
 import {
@@ -41,6 +51,12 @@ import meditationRoomMap from '../data/maps/meditation_room.json';
 import backMountainMap from '../data/maps/back_mountain.json';
 import yunlaiTownMap from '../data/maps/yunlai_town.json';
 import libraryMap from '../data/maps/library.json';
+import alchemyHallMap from '../data/maps/alchemy_hall.json';
+import alchemySecretRoomMap from '../data/maps/alchemy_secret_room.json';
+import whiteCityMap from '../data/maps/white_city.json';
+import swordTombMap from '../data/maps/sword_tomb.json';
+import sealGroundsMap from '../data/maps/seal_grounds.json';
+import memorySpaceMap from '../data/maps/memory_space.json';
 
 interface SceneTransitionData {
   mapId?: string;
@@ -56,6 +72,8 @@ interface SceneTransitionData {
   };
 }
 
+type DialogueKind = 'chapter1' | 'alchemy' | 'chapter3' | 'side';
+
 interface StoryTrigger {
   id: string;
   sceneId: string;
@@ -65,6 +83,8 @@ interface StoryTrigger {
   requiredAnyFlags?: string[];
   blockedFlags?: string[];
   dialogueNodeId: string;
+  /** 对话文件，缺省为第一章 chapter1.json */
+  dialogue?: DialogueKind;
 }
 
 export class OverworldScene extends Scene {
@@ -122,6 +142,7 @@ export class OverworldScene extends Scene {
   private pendingMessages: string[] = [];
   private settingsSystem!: SettingsSystem;
   private audioSystem?: AudioSystem;
+  private affectionSystem?: AffectionSystem;
   private pauseMenu!: PauseMenu;
   private escKey!: Phaser.Input.Keyboard.Key;
   private touchControls?: TouchControls;
@@ -156,7 +177,26 @@ export class OverworldScene extends Scene {
     back_mountain: '后山',
     yunlai_town: '云来镇',
     library: '万卷楼',
+    alchemy_hall: '灵丹殿',
+    alchemy_secret_room: '灵丹殿密室',
+    white_city: '白城',
+    sword_tomb: '剑冢',
+    seal_grounds: '封印之地',
+    memory_space: '记忆之境',
   };
+
+  private getDialogueData(kind: DialogueKind): DialogueData {
+    switch (kind) {
+      case 'alchemy':
+        return alchemyDialogue as DialogueData;
+      case 'chapter3':
+        return chapter3Dialogue as DialogueData;
+      case 'side':
+        return sideQuestsDialogue as DialogueData;
+      default:
+        return chapter1Dialogue as DialogueData;
+    }
+  }
   private teleportHints: { text: Phaser.GameObjects.Text; cx: number; cy: number }[] = [];
   private teleportPrompts = new Map<string, Phaser.GameObjects.Text>();
 
@@ -247,6 +287,26 @@ export class OverworldScene extends Scene {
     this.profile = profileFromSave(saved?.player);
     this.profile.swordHeart = this.storySwordHeart;
 
+    // 好感/羁绊系统：与 story.affinity 双向同步，存档持久化
+    this.affectionSystem = new AffectionSystem(
+      STORY_BONDS.map((bond) => ({
+        id: bond.id,
+        name: bond.name,
+        title: bond.title,
+        description: bond.description,
+        iconColor: 0xffffff,
+        defaultAffection: bond.defaultAffection,
+      }))
+    );
+    for (const bond of STORY_BONDS) {
+      const raw = this.storyAffinity.get(bond.id);
+      if (typeof raw === 'number' && Number.isFinite(raw)) {
+        this.affectionSystem.changeAffection(bond.id, Math.round(raw) - bond.defaultAffection);
+      }
+    }
+    // 依据当前剧情剑心值补齐已解锁的剑心剑诀（旧存档也适用）
+    this.syncSwordHeartProgression(false);
+
     this.dayNightSystem = new DayNightSystem(saved?.world?.currentTime ?? 360);
     this.questSystem = new QuestSystem(questsData as QuestData[]);
     if (saved?.quests) {
@@ -297,6 +357,12 @@ export class OverworldScene extends Scene {
     this.loadedMapIds.add('back_mountain');
     this.loadedMapIds.add('yunlai_town');
     this.loadedMapIds.add('library');
+    this.loadedMapIds.add('alchemy_hall');
+    this.loadedMapIds.add('alchemy_secret_room');
+    this.loadedMapIds.add('white_city');
+    this.loadedMapIds.add('sword_tomb');
+    this.loadedMapIds.add('seal_grounds');
+    this.loadedMapIds.add('memory_space');
 
     this.mapLoader = new MapLoader(this);
     const targetMapId = data?.mapId ?? saved?.player?.position?.scene ?? this.currentMapId;
@@ -365,7 +431,7 @@ export class OverworldScene extends Scene {
       profile: this.profile,
       getStory: () => ({
         flags: Object.fromEntries(this.storyFlags),
-        affinity: Object.fromEntries(this.storyAffinity),
+        affinity: this.getAffinityRecord(),
         choices: [...this.storyChoices],
         morality: this.storyMorality,
         swordHeart: this.storySwordHeart,
@@ -702,6 +768,22 @@ export class OverworldScene extends Scene {
         { id: 'xuetuan', name: '雪团', x: 120, y: 200, texture: 'npc_xuetuan' },
         { id: 'xiaohan_deep', name: '萧寒', x: 560, y: 120, texture: 'npc_xiaohan' },
       ],
+      alchemy_hall: [
+        { id: 'hongxiao_alchemy', name: '红绡', x: 104, y: 116, texture: 'npc_hongxiao' },
+        { id: 'yaotong', name: '药童小满', x: 376, y: 116, texture: 'npc_disciple' },
+      ],
+      white_city: [
+        { id: 'ch3_guide', name: '守碑人', x: 240, y: 196, texture: 'npc_disciple' },
+      ],
+      sword_tomb: [
+        { id: 'ch3_sword_spirit', name: '剑冢守灵·无涯', x: 256, y: 140, texture: 'npc_xiaohan' },
+      ],
+      seal_grounds: [
+        { id: 'ch3_yunshen_boss', name: '云深子', x: 240, y: 136, texture: 'npc_master' },
+      ],
+      memory_space: [
+        { id: 'ch3_memory_echo', name: '心象·疏影', x: 192, y: 164, texture: 'npc_junior_sister' },
+      ],
     };
 
     const configs = npcConfigsByMap[mapId] ?? [];
@@ -788,6 +870,12 @@ export class OverworldScene extends Scene {
       back_mountain: backMountainMap as MapData,
       yunlai_town: yunlaiTownMap as MapData,
       library: libraryMap as MapData,
+      alchemy_hall: alchemyHallMap as MapData,
+      alchemy_secret_room: alchemySecretRoomMap as MapData,
+      white_city: whiteCityMap as MapData,
+      sword_tomb: swordTombMap as MapData,
+      seal_grounds: sealGroundsMap as MapData,
+      memory_space: memorySpaceMap as MapData,
     };
 
     const mapData = mapModules[mapId];
@@ -970,14 +1058,13 @@ export class OverworldScene extends Scene {
       if (!inZone) continue;
 
       if (obj.type === 'teleport' && obj.target && obj.targetX !== undefined && obj.targetY !== undefined) {
-        const zoneKey = obj.id || `teleport-${obj.x}-${obj.y}-${obj.w}-${obj.h}`;
-        const zone = this.teleportZones.get(zoneKey);
-        if (zone && zone.status === 'available') {
+        const fresh = this.resolveTeleportStatus(obj);
+        if (fresh.status === 'available') {
           this.autoSave();
           this.currentMapId = obj.target;
           this.transitionToScene('OverworldScene', obj.targetX, obj.targetY, obj.target);
         } else {
-          this.showFloatingHint(zone?.hint || '灵气阻隔，难以逾越');
+          this.showFloatingHint(fresh.hint || '灵气阻隔，难以逾越');
         }
         return;
       }
@@ -1052,7 +1139,8 @@ export class OverworldScene extends Scene {
       },
       story: {
         flags: Object.fromEntries(this.storyFlags),
-        affinity: Object.fromEntries(this.storyAffinity),
+        affinity: this.getAffinityRecord(),
+        affection: this.getAffinityRecord(),
         morality: this.storyMorality,
         swordHeart: this.storySwordHeart,
         choices: [...this.storyChoices],
@@ -1148,7 +1236,17 @@ export class OverworldScene extends Scene {
       const distance = Phaser.Math.Distance.Between(this.player.x, this.player.y, npc.x, npc.y);
       if (distance < 32 && npc.getNearby()) {
         npc.interact();
-        break;
+        return;
+      }
+    }
+    // 非 NPC 的地图交互物（如灵丹殿密室祭坛）：靠近后按 E / 触摸交互
+    for (const obj of this.mapObjects) {
+      if (obj.type !== 'interactable' || obj.id.startsWith('npc_')) continue;
+      const cx = obj.x + obj.w / 2;
+      const cy = obj.y + obj.h / 2;
+      if (Phaser.Math.Distance.Between(this.player.x, this.player.y, cx, cy) < 32) {
+        this.handleInteractableObject(obj.id);
+        return;
       }
     }
   }
@@ -1349,6 +1447,30 @@ export class OverworldScene extends Scene {
     this.autoSave();
   };
 
+  /** 合并剧情好感表与 AffectionSystem 的实时值（羁绊角色以系统值为准）。 */
+  private getAffinityRecord(): Record<string, number> {
+    const record: Record<string, number> = Object.fromEntries(this.storyAffinity);
+    for (const bond of STORY_BONDS) {
+      const state = this.affectionSystem?.getAffection(bond.id);
+      if (state) record[bond.id] = state.value;
+    }
+    return record;
+  }
+
+  /** 按剑心值推导剑心等级，补齐里程碑解锁的剑诀到角色技能池。 */
+  private syncSwordHeartProgression(announce: boolean): void {
+    if (!this.profile) return;
+    const status = getSwordHeartStatus(this.storySwordHeart, this.storyMorality);
+    for (const skillId of status.unlockedSkills) {
+      if (!this.profile.skills.includes(skillId)) {
+        this.profile.skills.push(skillId);
+        if (announce) {
+          this.pushMessage(`剑心突破：领悟剑心剑诀「${getSkillDisplayName(skillId)}」`);
+        }
+      }
+    }
+  }
+
   private getInventoryCounts(): Record<string, number> {
     const counts: Record<string, number> = {};
     for (const slot of this.inventorySystem.getSlots()) {
@@ -1380,6 +1502,16 @@ export class OverworldScene extends Scene {
         ['ch2_merchant_met', 'talk_merchant'],
         ['knows_master_truth', 'research_library'],
         ['final_choice_made', 'confront_master'],
+        ['side_brother_secret_found', 'find_brother'],
+        ['side_brother_ambush_defeated', 'kill_spies'],
+        ['side_missing_cat_found', 'locate_cat'],
+        ['ch3_white_city_arrived', 'reach_white_city'],
+        ['ch3_guide_met', 'talk_guide'],
+        ['ch3_sword_tomb_entered', 'reach_sword_tomb'],
+        ['ch3_tomb_trial_passed', 'defeat_guardian'],
+        ['ch3_seal_reached', 'reach_seal'],
+        ['ch3_boss_defeated', 'defeat_boss'],
+        ['ch3_final_choice_made', 'make_final_choice'],
       ];
 
       for (let pass = 0; pass < 3; pass++) {
@@ -1473,6 +1605,7 @@ export class OverworldScene extends Scene {
     this.endingTriggered = true;
 
     this.grantQuestCompletion('main_chapter2');
+    this.grantQuestCompletion('main_chapter3');
     this.syncQuestProgress();
     const endingId = this.calculateEnding();
     this.autoSave();
@@ -1520,6 +1653,16 @@ export class OverworldScene extends Scene {
     { id: 'c1_housing_ending', sceneId: 'disciples_housing', requiredFlags: {}, requiredAnyFlags: ['boss_done', 'xiaohan_ignored'], blockedFlags: ['chapter1_complete'], dialogueNodeId: 'return_housing' },
     { id: 'ch2_yunlai_arrival', sceneId: 'yunlai_town', requiredFlags: { chapter1_complete: true }, blockedFlags: ['triggered_ch2_yunlai'], dialogueNodeId: 'ch2_yunlai_arrival' },
     { id: 'final_confrontation', sceneId: 'main_hall', requiredFlags: { knows_master_truth: true }, blockedFlags: ['final_choice_made', 'game_complete'], dialogueNodeId: 'final_confrontation' },
+    // ---- 支线：寻找灵猫 / 大师兄的秘密（独立旗标，不与主线分支互斥）----
+    { id: 'side_cat_found', sceneId: 'main_hall', requiredFlags: { side_missing_cat_accepted: true }, blockedFlags: ['side_missing_cat_found'], dialogueNodeId: 'sq_cat_found', dialogue: 'side' },
+    { id: 'side_brother_find', sceneId: 'back_mountain', requiredFlags: { side_brother_secret_accepted: true }, blockedFlags: ['side_brother_secret_found'], dialogueNodeId: 'sq_brother_find', dialogue: 'side' },
+    // ---- 灵丹殿密室 ----
+    { id: 'alchemy_secret_discovery', sceneId: 'alchemy_secret_room', requiredFlags: {}, blockedFlags: ['alchemy_secret_visited'], dialogueNodeId: 'al_secret_discovery', dialogue: 'alchemy' },
+    // ---- 第三章：白城 / 剑冢 / 封印之地 / 记忆空间 ----
+    { id: 'ch3_white_city_arrival', sceneId: 'white_city', requiredFlags: {}, blockedFlags: ['ch3_white_city_arrived'], dialogueNodeId: 'ch3_white_city_arrival', dialogue: 'chapter3' },
+    { id: 'ch3_sword_tomb_arrival', sceneId: 'sword_tomb', requiredFlags: { ch3_white_city_arrived: true }, blockedFlags: ['ch3_sword_tomb_entered'], dialogueNodeId: 'ch3_sword_tomb_arrival', dialogue: 'chapter3' },
+    { id: 'ch3_seal_arrival', sceneId: 'seal_grounds', requiredFlags: { ch3_sword_tomb_entered: true }, blockedFlags: ['ch3_seal_reached'], dialogueNodeId: 'ch3_seal_arrival', dialogue: 'chapter3' },
+    { id: 'ch3_memory_arrival', sceneId: 'memory_space', requiredFlags: { ch3_seal_reached: true }, blockedFlags: ['ch3_memory_entered'], dialogueNodeId: 'ch3_memory_arrival', dialogue: 'chapter3' },
   ];
 
   private resolveQuestTargetPosition(targetId: string | null): { x: number; y: number } | null {
@@ -1553,13 +1696,32 @@ export class OverworldScene extends Scene {
       return { status: 'locked', hint: '此方天地尚未开启' };
     }
 
-    // 3. Condition exists
+    // 3. Condition exists：满足条件才可进入，否则显示条件提示
     if (obj.condition && obj.condition.type !== 'none') {
-      return { status: 'conditional', hint: obj.condition.hint || '灵气阻隔，难以逾越' };
+      if (!this.evaluateTeleportCondition(obj.condition)) {
+        return { status: 'conditional', hint: obj.condition.hint || '灵气阻隔，难以逾越' };
+      }
     }
 
     // 4. Available
     return { status: 'available' };
+  }
+
+  /** 评估传送点条件：支持 flag / any_flags / all_flags / item */
+  private evaluateTeleportCondition(condition: NonNullable<MapObject['condition']>): boolean {
+    const hasFlag = (f?: string) => !!f && this.storyFlags.get(f) === true;
+    switch (condition.type) {
+      case 'flag':
+        return hasFlag(condition.flag);
+      case 'any_flags':
+        return (condition.flags ?? []).some((f) => hasFlag(f));
+      case 'all_flags':
+        return (condition.flags ?? []).every((f) => hasFlag(f));
+      case 'item':
+        return !!condition.itemId && this.getInventoryCounts()[condition.itemId] > 0;
+      default:
+        return false;
+    }
   }
 
   private checkStoryTriggers(objectId?: string): void {
@@ -1584,93 +1746,147 @@ export class OverworldScene extends Scene {
       }
 
       // Trigger matched
-      this.startDialogue(chapter1Dialogue as DialogueData, trigger.dialogueNodeId);
+      const data = this.getDialogueData(trigger.dialogue ?? 'chapter1');
+      if (!data.nodes[trigger.dialogueNodeId]) continue;
+      this.startDialogue(data, trigger.dialogueNodeId);
       return; // Only trigger one at a time
     }
   }
 
-  private resolveNPCDialogueNode(npcId: string): string | null {
+  private resolveNPCDialogueNode(npcId: string): { dialogue: DialogueKind; nodeId: string } | null {
     const flags = this.storyFlags;
+    const completed = this.questSystem?.getCompletedQuests?.() ?? [];
+    const isDone = (questId: string) => completed.includes(questId);
+    const ch1 = (nodeId: string) => ({ dialogue: 'chapter1' as const, nodeId });
     switch (npcId) {
       case 'xiaohan':
-        if (flags.get('met_hongxiao') === true && flags.get('met_xiaohan') !== true) return 'meet_xiaohan_cold';
+        if (flags.get('met_hongxiao') === true && flags.get('met_xiaohan') !== true) return ch1('meet_xiaohan_cold');
         break;
       case 'hongxiao':
-        if (flags.get('main_hall_entered') === true && flags.get('met_hongxiao') !== true) return 'meet_hongxiao_warm';
+        if (flags.get('main_hall_entered') === true && flags.get('met_hongxiao') !== true) return ch1('meet_hongxiao_warm');
         break;
       case 'moyan':
-        if (flags.get('met_hongxiao') === true && flags.get('met_moyan') !== true) return 'meet_moyan_hint';
+        if (flags.get('met_hongxiao') === true && flags.get('met_moyan') !== true) return ch1('meet_moyan_hint');
         break;
       case 'baizhi':
-        if (flags.get('met_moyan') === true && flags.get('met_baizhi') !== true) return 'meet_baizhi_clingy';
+        if (flags.get('met_moyan') === true && flags.get('met_baizhi') !== true) return ch1('meet_baizhi_clingy');
         break;
       case 'xuetuan':
-        if (flags.get('met_baizhi') === true && flags.get('met_xuetuan') !== true) return 'meet_xuetuan_talk';
+        if (flags.get('met_baizhi') === true && flags.get('met_xuetuan') !== true) return ch1('meet_xuetuan_talk');
         break;
       case 'merchant':
-        if (this.storyFlags.get('chapter1_complete') === true) {
-          return this.storyFlags.get('ch2_merchant_met') === true
-            ? 'ch2_merchant_repeat'
-            : 'ch2_yunlai_merchant';
+        if (flags.get('chapter1_complete') === true) {
+          return ch1(flags.get('ch2_merchant_met') === true ? 'ch2_merchant_repeat' : 'ch2_yunlai_merchant');
         }
         break;
       case 'moyan_library':
-        if (this.storyFlags.get('chapter1_complete') === true) {
-          return this.storyFlags.get('knows_master_truth') === true
-            ? 'ch2_library_repeat'
-            : 'ch2_library_arrival';
+        if (flags.get('chapter1_complete') === true) {
+          return ch1(flags.get('knows_master_truth') === true ? 'ch2_library_repeat' : 'ch2_library_arrival');
         }
         break;
       case 'li_shixiong':
-        if (flags.get('met_xuetuan') === true && flags.get('checked_missing_disciple') !== true) return 'disciple_missing';
-        break;
+        // 保留第一章“周铁柱失踪”对话，其余情况进入支线：大师兄的秘密
+        if (flags.get('met_xuetuan') === true && flags.get('checked_missing_disciple') !== true) return ch1('disciple_missing');
+        if (isDone('side_brother_secret')) return { dialogue: 'side', nodeId: 'sq_brother_done' };
+        if (flags.get('side_brother_secret_accepted') === true) {
+          return {
+            dialogue: 'side',
+            nodeId: flags.get('side_brother_secret_found') === true ? 'sq_brother_retry' : 'sq_brother_progress',
+          };
+        }
+        return { dialogue: 'side', nodeId: 'sq_brother_offer' };
+      case 'chen_meimei':
+        if (flags.get('side_missing_cat_found') === true && flags.get('side_missing_cat_delivered') !== true) {
+          return { dialogue: 'side', nodeId: 'sq_cat_return' };
+        }
+        if (isDone('side_missing_cat') && flags.get('side_missing_cat_found') === true) {
+          return { dialogue: 'side', nodeId: 'sq_cat_done' };
+        }
+        if (flags.get('side_missing_cat_accepted') === true) return { dialogue: 'side', nodeId: 'sq_cat_progress' };
+        return { dialogue: 'side', nodeId: 'sq_cat_offer' };
       case 'xiaohan_deep':
-        if (flags.get('dantang_choice_made') === true && flags.get('xiaohan_choice_made') !== true) return 'xiaohan_practicing';
+        if (flags.get('dantang_choice_made') === true && flags.get('xiaohan_choice_made') !== true) return ch1('xiaohan_practicing');
         break;
+      case 'hongxiao_alchemy':
+        if (flags.get('human_pill_evidence_found') === true && flags.get('alchemy_hook_confirmed') !== true) {
+          return { dialogue: 'alchemy', nodeId: 'al_hongxiao_confront' };
+        }
+        if (flags.get('alchemy_hook_confirmed') === true) return { dialogue: 'alchemy', nodeId: 'al_hongxiao_confront_after' };
+        if (flags.get('alchemy_clue') === true) return { dialogue: 'alchemy', nodeId: 'al_hongxiao_repeat' };
+        return { dialogue: 'alchemy', nodeId: 'al_hongxiao_first' };
+      case 'yaotong':
+        if (flags.get('human_pill_evidence_found') === true) return { dialogue: 'alchemy', nodeId: 'al_yaotong_after_evidence' };
+        if (flags.get('alchemy_clue') === true) return { dialogue: 'alchemy', nodeId: 'al_yaotong_after' };
+        return { dialogue: 'alchemy', nodeId: 'al_yaotong_first' };
+      case 'ch3_guide':
+        return { dialogue: 'chapter3', nodeId: flags.get('ch3_guide_met') === true ? 'ch3_guide_repeat' : 'ch3_guide_talk' };
+      case 'ch3_sword_spirit':
+        return { dialogue: 'chapter3', nodeId: flags.get('ch3_tomb_trial_passed') === true ? 'ch3_tomb_spirit_after' : 'ch3_tomb_spirit_intro' };
+      case 'ch3_yunshen_boss':
+        if (flags.get('ch3_boss_defeated') === true) {
+          return { dialogue: 'chapter3', nodeId: flags.get('ch3_boss_after_done') === true ? 'ch3_boss_after_2' : 'ch3_boss_after' };
+        }
+        return { dialogue: 'chapter3', nodeId: 'ch3_boss_intro' };
+      case 'ch3_memory_echo':
+        return { dialogue: 'chapter3', nodeId: flags.get('ch3_boss_defeated') === true ? 'ch3_memory_final' : 'ch3_memory_wait' };
     }
     return null;
   }
 
-  private onNPCInteract(npcId: string): void {
-    const nodeId = this.resolveNPCDialogueNode(npcId);
-    if (nodeId) {
-      this.startDialogue(chapter1Dialogue as DialogueData, nodeId);
-    } else {
-      const dailyLines: Record<string, string> = {
-        yunshen: '去吧，天剑宗的未来在你手中。',
-        gate_guard: '令牌在身，方可通行。',
-        xiaohan: '修炼不可懈怠。',
-        hongxiao: '师妹要不要尝尝我新炼的丹药？',
-        moyan: '……（他低头看着阵法书）',
-        baizhi: '师姐带你去逛后山吧~',
-        chen_meimei: '听说周铁柱好几天没出现了……',
-        li_shixiong: '外门弟子的事，少打听为妙。',
-        xuetuan: '凡人看不见我，你能看见，很有趣。',
-        xiaohan_deep: '……',
-        merchant: '这里来来往往的人可多了，什么消息都有。',
-        townsfolk_1: '听说了吗？最近山里不太平。',
-        townsfolk_2: '镇上来了个奇怪的人，老往那万卷楼跑。',
-        moyan_library: '……这里的典籍，或许能找到一些线索。',
-      };
-      const nameMap: Record<string, string> = {
-        yunshen: '云深子',
-        gate_guard: '守门弟子',
-        xiaohan: '萧寒',
-        hongxiao: '红绡',
-        moyan: '墨言',
-        moyan_library: '墨言',
-        baizhi: '白芷',
-        chen_meimei: '陈师妹',
-        li_shixiong: '李师兄',
-        xuetuan: '雪团',
-        xiaohan_deep: '萧寒',
-        merchant: '行商',
-        townsfolk_1: '镇民',
-        townsfolk_2: '镇民',
-      };
-      const text = dailyLines[npcId] ?? '……';
-      this.showDialogue(nameMap[npcId] ?? 'NPC', text);
+  private handleInteractableObject(objectId: string): void {
+    if (objectId === 'secret_altar') {
+      const found = this.storyFlags.get('human_pill_evidence_found') === true;
+      this.startDialogue(this.getDialogueData('alchemy'), found ? 'al_secret_after' : 'al_secret_discovery');
     }
+  }
+
+  private onNPCInteract(npcId: string): void {
+    const resolved = this.resolveNPCDialogueNode(npcId);
+    if (resolved) {
+      const data = this.getDialogueData(resolved.dialogue);
+      if (data.nodes[resolved.nodeId]) {
+        this.startDialogue(data, resolved.nodeId);
+        return;
+      }
+    }
+    const dailyLines: Record<string, string> = {
+      yunshen: '去吧，天剑宗的未来在你手中。',
+      gate_guard: '令牌在身，方可通行。',
+      xiaohan: '修炼不可懈怠。',
+      hongxiao: '师妹要不要尝尝我新炼的丹药？',
+      hongxiao_alchemy: '灵丹殿炉火重，师妹少来为妙。',
+      yaotong: '我……我什么都不知道。',
+      moyan: '……（他低头看着阵法书）',
+      baizhi: '师姐带你去逛后山吧~',
+      chen_meimei: '师兄师姐待我都很好。',
+      li_shixiong: '外门弟子的事，少打听为妙。',
+      xuetuan: '凡人看不见我，你能看见，很有趣。',
+      xiaohan_deep: '……',
+      merchant: '这里来来往往的人可多了，什么消息都有。',
+      townsfolk_1: '听说了吗？最近山里不太平。',
+      townsfolk_2: '镇上来了个奇怪的人，老往那万卷楼跑。',
+      moyan_library: '……这里的典籍，或许能找到一些线索。',
+    };
+    const nameMap: Record<string, string> = {
+      yunshen: '云深子',
+      gate_guard: '守门弟子',
+      xiaohan: '萧寒',
+      hongxiao: '红绡',
+      hongxiao_alchemy: '红绡',
+      yaotong: '药童小满',
+      moyan: '墨言',
+      moyan_library: '墨言',
+      baizhi: '白芷',
+      chen_meimei: '陈师妹',
+      li_shixiong: '李师兄',
+      xuetuan: '雪团',
+      xiaohan_deep: '萧寒',
+      merchant: '行商',
+      townsfolk_1: '镇民',
+      townsfolk_2: '镇民',
+    };
+    const text = dailyLines[npcId] ?? '……';
+    this.showDialogue(nameMap[npcId] ?? 'NPC', text);
   }
 
   private applyBattleResult(data: NonNullable<SceneTransitionData['battleResult']>): void {
@@ -1717,6 +1933,15 @@ export class OverworldScene extends Scene {
       this.storyFlags.set('boss_done', true);
       // 战后剧情由 loadMap 内的 checkStoryTriggers（c1_housing_ending）在玩家回到弟子居所时触发
     }
+    if (data.battleGroupId === 'side_brother_ambush' && data.result === 'victory') {
+      this.storyFlags.set('side_brother_ambush_defeated', true);
+    }
+    if (data.battleGroupId === 'ch3_tomb_guardian' && data.result === 'victory') {
+      this.storyFlags.set('ch3_tomb_trial_passed', true);
+    }
+    if (data.battleGroupId === 'ch3_boss_yunshen' && data.result === 'victory') {
+      this.storyFlags.set('ch3_boss_defeated', true);
+    }
   }
 
   /** 战斗胜利掉落入库：物品数据中不存在的 id 跳过并警告（物品数据由同事补齐中） */
@@ -1756,6 +1981,7 @@ export class OverworldScene extends Scene {
         const affEff = eff as unknown as { npcId: string; delta: number };
         const current = this.storyAffinity.get(affEff.npcId) ?? 0;
         this.storyAffinity.set(affEff.npcId, current + affEff.delta);
+        this.affectionSystem?.changeAffection(affEff.npcId, affEff.delta);
         if (affEff.delta > 0) {
           this.storyCharactersHelped.add(affEff.npcId);
           // Only a meaningful positive bond (>= +5) counts as having helped
@@ -1790,6 +2016,7 @@ export class OverworldScene extends Scene {
           Math.min(100, this.storySwordHeart + (eff as unknown as { delta: number }).delta)
         );
         this.profile.swordHeart = this.storySwordHeart;
+        this.syncSwordHeartProgression(true);
         this.dialogueSystem?.updateContext({ swordHeart: this.storySwordHeart });
         break;
       }
@@ -1854,7 +2081,13 @@ export class OverworldScene extends Scene {
 
     const playerStats: PlayerBattleStats = buildBattleStats(
       this.profile,
-      this.equipmentSystem.getTotalStatBonus()
+      this.equipmentSystem.getTotalStatBonus(),
+      computeStoryCombatBonus({
+        swordHeartPoints: this.storySwordHeart,
+        affinity: this.getAffinityRecord(),
+        level: this.profile.level,
+        morality: this.storyMorality,
+      })
     );
     const battleItems = this.inventorySystem
       .getItemsByCategory('consumable')

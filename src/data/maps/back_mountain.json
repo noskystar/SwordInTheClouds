@@ -122,6 +122,14 @@
           "y": 100,
           "w": 32,
           "h": 32
+        },
+        {
+          "id": "story_brother_meet",
+          "type": "story_trigger",
+          "x": 512,
+          "y": 80,
+          "w": 32,
+          "h": 32
         }
       ]
     }

@@ -182,13 +182,38 @@ export function getSwordHeartRank(points: number): string {
   return '剑心未定';
 }
 
-/** Build the battle entity stats including equipment bonuses. */
+/** Flat / fractional bonuses from story progression (sword heart, bonds, realm). */
+export interface BattleStatsBonus {
+  maxHp?: number;
+  maxMp?: number;
+  attack?: number;
+  defense?: number;
+  speed?: number;
+  critRate?: number;
+  critDamage?: number;
+}
+
+/**
+ * Build the battle entity stats including equipment bonuses and optional
+ * story-progression bonuses (sword heart / bonds / realm).
+ * Equipment critRate/critDamage are stored as percentage points (e.g. 5 = +5%),
+ * while profile and story bonus values are fractions (0.05 = 5%).
+ */
 export function buildBattleStats(
   profile: PlayerProfile,
-  equipmentBonus: EquipmentStatBonus = {}
+  equipmentBonus: EquipmentStatBonus = {},
+  storyBonus: BattleStatsBonus = {}
 ): PlayerBattleStats & { hp: number; mp: number } {
-  const maxHp = Math.max(1, profile.maxHp + (equipmentBonus.maxHp ?? 0));
-  const maxMp = Math.max(0, profile.maxMp + (equipmentBonus.maxMp ?? 0));
+  const maxHp = Math.max(1, profile.maxHp + (equipmentBonus.maxHp ?? 0) + (storyBonus.maxHp ?? 0));
+  const maxMp = Math.max(0, profile.maxMp + (equipmentBonus.maxMp ?? 0) + (storyBonus.maxMp ?? 0));
+  const critRate = Math.max(
+    0,
+    Math.min(1, profile.critRate + (equipmentBonus.critRate ?? 0) / 100 + (storyBonus.critRate ?? 0))
+  );
+  const critDamage = Math.max(
+    1,
+    profile.critDamage + (equipmentBonus.critDamage ?? 0) / 100 + (storyBonus.critDamage ?? 0)
+  );
   return {
     id: 'player',
     name: profile.name,
@@ -197,11 +222,13 @@ export function buildBattleStats(
     maxMp,
     hp: Math.max(1, Math.min(maxHp, profile.hp)),
     mp: Math.max(0, Math.min(maxMp, profile.mp)),
-    attack: Math.max(1, profile.attack + (equipmentBonus.attack ?? 0)),
-    defense: Math.max(0, profile.defense + (equipmentBonus.defense ?? 0)),
-    speed: Math.max(1, profile.speed + (equipmentBonus.speed ?? 0)),
+    attack: Math.max(1, profile.attack + (equipmentBonus.attack ?? 0) + (storyBonus.attack ?? 0)),
+    defense: Math.max(0, profile.defense + (equipmentBonus.defense ?? 0) + (storyBonus.defense ?? 0)),
+    speed: Math.max(1, profile.speed + (equipmentBonus.speed ?? 0) + (storyBonus.speed ?? 0)),
     element: profile.element,
     skills: [...profile.skills],
     color: 0x4a90d9,
+    critRate,
+    critDamage,
   };
 }

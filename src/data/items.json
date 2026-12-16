@@ -206,5 +206,13 @@
     "category": "quest",
     "iconColor": 9079434,
     "maxStack": 1
+  },
+  {
+    "id": "human_pill_evidence",
+    "name": "人丹（证物）",
+    "description": "从灵丹殿密室白瓶中取出的染血丹丸，丹纹如蜷缩的手，是红绡以修士炼人丹的铁证。",
+    "category": "quest",
+    "iconColor": 8913152,
+    "maxStack": 1
   }
 ]

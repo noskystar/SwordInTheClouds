@@ -257,5 +257,116 @@
         }
       ]
     }
+  },
+  {
+    "id": "main_chapter3",
+    "name": "白城问心",
+    "description": "残图指向覆雪的白城。穿过剑冢与封印之地，在记忆深处回答这一世剑为何而出。",
+    "type": "main",
+    "stages": [
+      {
+        "id": "white_city",
+        "description": "循着长明灯进入白城",
+        "objectives": [
+          {
+            "id": "reach_white_city",
+            "type": "reach",
+            "description": "到达白城",
+            "targetId": "white_city",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "description": "向白城守碑人打听去路",
+        "objectives": [
+          {
+            "id": "talk_guide",
+            "type": "talk",
+            "description": "与守碑人交谈",
+            "targetId": "ch3_guide",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "sword_tomb",
+        "description": "前往白城之北的剑冢",
+        "objectives": [
+          {
+            "id": "reach_sword_tomb",
+            "type": "reach",
+            "description": "进入剑冢",
+            "targetId": "sword_tomb",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "trial",
+        "description": "接受剑冢守灵的试炼",
+        "objectives": [
+          {
+            "id": "defeat_guardian",
+            "type": "kill",
+            "description": "击败剑冢守灵·无涯",
+            "targetId": "tomb_guardian",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "seal_grounds",
+        "description": "前往东侧的封印之地",
+        "objectives": [
+          {
+            "id": "reach_seal",
+            "type": "reach",
+            "description": "到达封印之地",
+            "targetId": "seal_grounds",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "boss",
+        "description": "直面云深子",
+        "objectives": [
+          {
+            "id": "defeat_boss",
+            "type": "kill",
+            "description": "击败云深子",
+            "targetId": "yunshen_boss",
+            "requiredCount": 1
+          }
+        ]
+      },
+      {
+        "id": "memory",
+        "description": "进入记忆空间，做出最终抉择",
+        "objectives": [
+          {
+            "id": "make_final_choice",
+            "type": "talk",
+            "description": "在心象前做出抉择",
+            "targetId": "ch3_memory_echo",
+            "requiredCount": 1
+          }
+        ]
+      }
+    ],
+    "rewards": {
+      "exp": 500,
+      "items": [
+        {
+          "itemId": "spirit_stone",
+          "quantity": 5
+        }
+      ],
+      "flags": {
+        "chapter3_complete": true
+      }
+    }
   }
 ]

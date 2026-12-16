@@ -13,6 +13,13 @@ import { pinToScreen, uiTextStyle, UI_TEXT_RESOLUTION } from './text-style';
 import { ITEM_CATALOG, CRAFTING_RECIPES } from '../data/item-catalog';
 import { CraftingSystem } from '../systems/crafting-system';
 import { getRealmDisplay, getSwordHeartRank } from '../systems/player-profile';
+import {
+  SWORD_HEART_SKILL_POOL,
+  computeBondBonus,
+  createRealmForLevel,
+  getBondViews,
+  getSwordHeartStatus,
+} from '../systems/story-progression';
 import skillsData from '../data/skills.json';
 import chapter1Dialogue from '../data/dialogues/chapter1.json';
 
@@ -60,7 +67,9 @@ interface SkillInfo {
   isUltimate?: boolean;
 }
 
-const TABS = ['状态', '背包', '装备', '技能', '任务', '因果簿', '合成', '设置', '存档'];
+const TABS = ['状态', '背包', '装备', '技能', '任务', '因果簿', '合成', '设置', '存档', '羁绊', '剑心'];
+/** 前 9 个为核心页签，保持原有 Tab 键循环行为；羁绊/剑心可用方向键、数字键与触摸进入。 */
+const CORE_TAB_COUNT = 9;
 const TAB_X = 20;
 const TAB_Y = 34;
 const TAB_W = 63;
@@ -177,15 +186,20 @@ export class PauseMenu extends Phaser.GameObjects.Container {
     closeHint.setOrigin(1, 0);
 
     for (let i = 0; i < TABS.length; i++) {
-      const x = TAB_X + i * (TAB_W + TAB_GAP);
-      const rect = this.scene.add.rectangle(x, TAB_Y, TAB_W, TAB_H, 0x121c2f, 0.95);
+      // 核心 9 页沿用原布局（E2E 与既有手感不变）；新增「羁绊」「剑心」放在标题栏右侧空位。
+      const isExtra = i >= CORE_TAB_COUNT;
+      const x = isExtra ? 206 + (i - CORE_TAB_COUNT) * 66 : TAB_X + i * (TAB_W + TAB_GAP);
+      const y = isExtra ? 6 : TAB_Y;
+      const w = isExtra ? 60 : TAB_W;
+      const h = isExtra ? 20 : TAB_H;
+      const rect = this.scene.add.rectangle(x, y, w, h, 0x121c2f, 0.95);
       rect.setOrigin(0, 0);
       rect.setStrokeStyle(1, 0x2b3d5c);
       this.add(rect);
       this.tabRects.push(rect);
 
-      const text = this.scene.add.text(x + TAB_W / 2, TAB_Y + TAB_H / 2, TABS[i], uiTextStyle({
-        fontSize: '11px',
+      const text = this.scene.add.text(x + w / 2, y + h / 2, TABS[i], uiTextStyle({
+        fontSize: isExtra ? '10px' : '11px',
         color: '#aab4c7',
         resolution: UI_TEXT_RESOLUTION,
         padding: { x: 0, y: 0 },
@@ -196,9 +210,9 @@ export class PauseMenu extends Phaser.GameObjects.Container {
 
       this.tabClickables.push({
         x,
-        y: TAB_Y,
-        w: TAB_W,
-        h: TAB_H,
+        y,
+        w,
+        h,
         onClick: () => this.selectTab(i),
       });
     }
@@ -313,6 +327,8 @@ export class PauseMenu extends Phaser.GameObjects.Container {
       case 6: this.renderCrafting(); break;
       case 7: this.renderSettings(); break;
       case 8: this.renderSave(); break;
+      case 9: this.renderBonds(); break;
+      case 10: this.renderSwordHeart(); break;
     }
   }
 
@@ -947,6 +963,130 @@ export class PauseMenu extends Phaser.GameObjects.Container {
     window.setTimeout(() => input.click(), 0);
   }
 
+  // --------------------------------------------------------------- bonds
+
+  private renderBonds(): void {
+    const story = this.deps.getStory();
+    const views = getBondViews(story.affinity);
+    const bonus = computeBondBonus(story.affinity);
+    this.addText(34, 74, '羁绊 · 同门与因果', 12, '#ffe08a', true);
+    this.addText(
+      572,
+      76,
+      `羁绊加成 攻+${bonus.attack} 防+${bonus.defense} 生命+${bonus.maxHp} 灵力+${bonus.maxMp} 暴击+${Math.round(bonus.critRate * 100)}%`,
+      8,
+      '#9fd0ff'
+    ).setOrigin(1, 0);
+
+    views.forEach((bond, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const x = 32 + col * 288;
+      const y = 96 + row * 47;
+      this.addRect(x, y, 278, 43, 0x101b2d, 0.9, 0x2b3d5c);
+      this.addText(x + 8, y + 3, bond.name, 10, '#edf2fa', true);
+      this.addText(x + 52, y + 4, bond.title, 8, '#7fa7d6');
+      this.addText(
+        x + 270,
+        y + 3,
+        `${bond.levelName} ${bond.value}/100`,
+        9,
+        bond.value >= 40 ? '#8fd694' : '#cbd6e7'
+      ).setOrigin(1, 0);
+
+      // 好感进度条
+      this.addRect(x + 8, y + 17, 74, 5, 0x1c2b44, 1, 0x2b3d5c);
+      const bar = this.scene.add.rectangle(x + 8, y + 17, Math.max(1, Math.round(74 * (bond.value / 100))), 5, 0x6fb7ff, 0.95);
+      bar.setOrigin(0, 0);
+      this.contentRoot.add(bar);
+
+      const latest = bond.unlockedEvents[bond.unlockedEvents.length - 1];
+      const text = latest
+        ? `${latest.title}：${latest.description}`
+        : bond.nextEvent
+          ? `未解锁事件：${bond.nextEvent.title}（好感 ${bond.nextEvent.threshold}）— ${bond.description}`
+          : bond.description;
+      this.addText(x + 88, y + 14, text, 8, latest ? '#aab8ca' : '#63738d', false, 184);
+    });
+  }
+
+  // ----------------------------------------------------------- sword heart
+
+  private renderSwordHeart(): void {
+    const story = this.deps.getStory();
+    const p = this.deps.profile;
+    const status = getSwordHeartStatus(story.swordHeart, story.morality);
+    const realmSystem = createRealmForLevel(p.level);
+    const realmBonus = realmSystem.getStatBonuses();
+    const alignmentName =
+      status.alignment === 'righteous' ? '正道' : status.alignment === 'demonic' ? '魔道' : '中正';
+
+    this.addText(34, 74, `剑心 ${status.points}/100 · ${status.rank}`, 12, '#ffe08a', true);
+    this.addText(
+      572,
+      76,
+      `剑心 Lv.${status.level} · 阵营 ${alignmentName} · ${status.nextLevelPoints === null ? '已圆满' : `下一级 ${status.nextLevelPoints} 点`}`,
+      9,
+      '#9fd0ff'
+    ).setOrigin(1, 0);
+
+    // 剑心进度条
+    this.addRect(34, 94, 240, 7, 0x1c2b44, 1, 0x2b3d5c);
+    const shBar = this.scene.add.rectangle(34, 94, Math.max(1, Math.round(240 * status.progress)), 7, 0xffd166, 0.95);
+    shBar.setOrigin(0, 0);
+    this.contentRoot.add(shBar);
+    this.addText(286, 93, `修为 ${p.exp}/${p.expToNext} · 境界 ${getRealmDisplay(p)}`, 9, '#cbd6e7');
+
+    const sh = status.statBonus;
+    this.addText(
+      34,
+      108,
+      `剑心战斗加成：攻击 +${sh.attack ?? 0}  暴击 +${Math.round((sh.critRate ?? 0) * 100)}%  暴伤 +${Math.round((sh.critDamage ?? 0) * 100)}%`,
+      9,
+      '#edf2fa'
+    );
+    this.addText(
+      34,
+      122,
+      `境界战斗加成：生命 +${realmBonus.maxHp}  灵力 +${realmBonus.maxMp}  攻击 +${realmBonus.attack}  防御 +${realmBonus.defense}  身法 +${realmBonus.speed}`,
+      9,
+      '#edf2fa'
+    );
+
+    this.addText(34, 140, '—— 剑心技能池（随剑心值自动领悟）——', 10, '#7fa7d6', true);
+    let y = 158;
+    for (const entry of SWORD_HEART_SKILL_POOL) {
+      const skill = ALL_SKILLS.find((s) => s.id === entry.skillId);
+      const unlocked = status.unlockedSkills.includes(entry.skillId) || p.skills.includes(entry.skillId);
+      this.addRect(34, y, 564, 34, unlocked ? 0x12243a : 0x10151f, 0.9, unlocked ? 0x4a79b0 : 0x26364f);
+      this.addText(44, y + 4, `${unlocked ? '✓ 已领悟' : '· 未领悟'}  ${skill?.name ?? entry.skillId}`, 10, unlocked ? '#8fd694' : '#7d8ba3', true);
+      this.addText(
+        300,
+        y + 5,
+        `剑心等级 ${entry.requiredLevel}（剑心值 ≥ ${entry.requiredPoints}）`,
+        9,
+        unlocked ? '#9fd0ff' : '#7d8ba3'
+      );
+      this.addText(44, y + 19, skill?.description ?? '', 8, unlocked ? '#aab8ca' : '#63738d');
+      y += 40;
+    }
+
+    this.addText(34, y + 4, '—— 已掌握剑诀 ——', 10, '#7fa7d6', true);
+    const knownNames = p.skills
+      .map((id) => ALL_SKILLS.find((s) => s.id === id)?.name ?? id)
+      .join('  ·  ');
+    this.addText(34, y + 22, knownNames, 9, '#cbd6e7', false, 560);
+    this.addText(
+      34,
+      326,
+      '规则：剧情抉择增减剑心值；剑心等级达到 5 / 10 自动领悟技能并带入战斗。羁绊好感每 20 点提升一档战斗加成。',
+      8,
+      '#8393ac',
+      false,
+      560
+    );
+  }
+
   // ---------------------------------------------------------- input & open
 
   private onPointerDown(event: PointerEvent): void {
@@ -970,11 +1110,26 @@ export class PauseMenu extends Phaser.GameObjects.Container {
     if (!this.isOpen) return;
     const code = event.code;
     if (code === 'Escape') return; // handled by the overworld Esc key toggling this menu
+    const digitMatch = /^Digit([0-9])$/.exec(code);
+    if (digitMatch) {
+      event.preventDefault();
+      const digit = Number(digitMatch[1]);
+      this.selectTab(digit === 0 ? 9 : digit - 1);
+      return;
+    }
+    if (code === 'Minus') {
+      event.preventDefault();
+      this.selectTab(10);
+      return;
+    }
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Space', 'Tab'].includes(code)) return;
     event.preventDefault();
 
     if (code === 'Tab') {
-      this.selectTab((this.selectedTab + (event.shiftKey ? -1 : 1) + TABS.length) % TABS.length);
+      // 核心页签间循环（保持原交互）；羁绊/剑心用 ←→、0 / - 或点击进入
+      const core = this.selectedTab < CORE_TAB_COUNT ? this.selectedTab : 0;
+      const next = (core + (event.shiftKey ? -1 : 1) + CORE_TAB_COUNT) % CORE_TAB_COUNT;
+      this.selectTab(next);
       return;
     }
     if (code === 'ArrowLeft') {

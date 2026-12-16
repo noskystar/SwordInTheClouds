@@ -1,0 +1,573 @@
+{
+  "id": "chapter3",
+  "title": "第三章：白城问心",
+  "startNodeId": "ch3_white_city_arrival",
+  "nodes": {
+    "ch3_white_city_arrival": {
+      "id": "ch3_white_city_arrival",
+      "speaker": "旁白",
+      "text": "残图在掌心发烫。你穿过山门后的雾，眼前竟出现一座覆着白雪的城池——白城。街巷寂静，檐下却挂着无数写有姓名的长明灯。石碑上刻着一句话：「死者未眠，生者问心。」",
+      "options": [
+        {
+          "id": "enter",
+          "text": "循着灯火入城。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_white_city_arrived",
+              "value": true
+            },
+            {
+              "type": "change_sword_heart",
+              "delta": 2
+            },
+            {
+              "type": "start_quest",
+              "questId": "main_chapter3"
+            }
+          ],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_guide_talk": {
+      "id": "ch3_guide_talk",
+      "speaker": "守碑人",
+      "text": "又一个拿着残图的活人。白城是亡者与生者之间的渡口，你能走到这里，说明山上的因果已经缠到了你身上。",
+      "options": [
+        {
+          "id": "ask_tomb",
+          "text": "请指路。我要去剑冢。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_guide_met",
+              "value": true
+            },
+            {
+              "type": "change_sword_heart",
+              "delta": 3
+            }
+          ],
+          "nextNodeId": "ch3_guide_direction"
+        },
+        {
+          "id": "ask_lore",
+          "text": "白城是什么地方？",
+          "effects": [],
+          "nextNodeId": "ch3_guide_lore"
+        },
+        {
+          "id": "leave",
+          "text": "我只是路过。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_guide_lore": {
+      "id": "ch3_guide_lore",
+      "speaker": "守碑人",
+      "text": "千年前，天剑宗祖师以自身剑骨为锁，把云深魔君封在山下。历代宗主的佩剑葬在白城之北的剑冢，以残余剑意加固封印。可如今剑意日薄，锁将开了。",
+      "options": [
+        {
+          "id": "ask_tomb",
+          "text": "那剑冢里有什么？",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_guide_met",
+              "value": true
+            }
+          ],
+          "nextNodeId": "ch3_guide_direction"
+        },
+        {
+          "id": "leave",
+          "text": "我该走了。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_guide_direction": {
+      "id": "ch3_guide_direction",
+      "speaker": "守碑人",
+      "text": "北面石门后便是剑冢。守灵只认剑心，不认令牌。它若问你为何而来，照实答。若你连自己的心都看不清，趁早回头。",
+      "options": [
+        {
+          "id": "thanks",
+          "text": "多谢。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_guide_repeat": {
+      "id": "ch3_guide_repeat",
+      "speaker": "守碑人",
+      "text": "剑冢在北面的石门后。守灵只认剑心，不认令牌。记住，别在剑意里丢了自己。",
+      "options": [
+        {
+          "id": "ok",
+          "text": "我记下了。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_sword_tomb_arrival": {
+      "id": "ch3_sword_tomb_arrival",
+      "speaker": "旁白",
+      "text": "石门后是一道向下延伸的剑冢长廊。两壁插满断剑，剑身映出无数模糊人影；每一柄剑都在低鸣，像在质问来者。尽头，一尊由断剑堆成的守灵正缓缓睁眼。",
+      "options": [
+        {
+          "id": "enter",
+          "text": "踏入剑冢。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_sword_tomb_entered",
+              "value": true
+            },
+            {
+              "type": "change_sword_heart",
+              "delta": 3
+            }
+          ],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_tomb_spirit_intro": {
+      "id": "ch3_tomb_spirit_intro",
+      "speaker": "剑冢守灵·无涯",
+      "text": "来者持残图、携故人因果。剑冢不问身世，只问剑心。若欲借历代宗主之剑意，须先接我一剑。",
+      "options": [
+        {
+          "id": "accept",
+          "text": "晚辈林疏影，愿受试炼。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_tomb_trial_started",
+              "value": true
+            },
+            {
+              "type": "start_battle",
+              "enemyGroupId": "ch3_tomb_guardian"
+            }
+          ],
+          "nextNodeId": "ch3_battle_wait"
+        },
+        {
+          "id": "rest",
+          "text": "容我准备。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_battle_wait": {
+      "id": "ch3_battle_wait",
+      "speaker": "旁白",
+      "text": "（战斗结束后返回）",
+      "options": [
+        {
+          "id": "continue",
+          "text": "继续",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_tomb_spirit_after": {
+      "id": "ch3_tomb_spirit_after",
+      "speaker": "剑冢守灵·无涯",
+      "text": "能接下这一剑，你的剑心不虚。记住：剑冢里埋的从来不是剑，是历代宗主未能斩断的执念。云深子借宗门之名聚剑意，不是为了守山，而是为了破封。",
+      "options": [
+        {
+          "id": "ask_lore",
+          "text": "云深子究竟想做什么？",
+          "effects": [],
+          "nextNodeId": "ch3_tomb_lore"
+        },
+        {
+          "id": "thanks",
+          "text": "我明白了。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_tomb_lore": {
+      "id": "ch3_tomb_lore",
+      "speaker": "剑冢守灵·无涯",
+      "text": "千年前，正道诸圣将他封在这座山下。他借天剑宗收徒、炼丹、铸剑，以众生的灵力一寸寸磨薄封印。你手中的残图，便是封印核心的钥匙之一。往东去封印之地吧。",
+      "options": [
+        {
+          "id": "remember",
+          "text": "晚辈记下了。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_seal_arrival": {
+      "id": "ch3_seal_arrival",
+      "speaker": "旁白",
+      "text": "你踏入封印之地。天光在这里断了，四方石柱上缠满锁链，链下压着一座漆黑的剑形祭坛。祭坛前，一个熟悉的身影负手而立，像是已等了你千年。",
+      "options": [
+        {
+          "id": "approach",
+          "text": "走向祭坛。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_seal_reached",
+              "value": true
+            },
+            {
+              "type": "change_sword_heart",
+              "delta": 2
+            }
+          ],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_boss_intro": {
+      "id": "ch3_boss_intro",
+      "speaker": "云深子",
+      "text": "你终于来了，疏影。……不，或许我该叫你另一个名字。千年前，你以一身剑骨为代价，同诸圣将我封在这山下；如今你转世归来，却亲手把钥匙送回了我的手里。",
+      "options": [
+        {
+          "id": "ask_them",
+          "text": "萧寒、红绡、白芷、雪团……他们也是你的棋子？",
+          "effects": [],
+          "nextNodeId": "ch3_boss_truth"
+        },
+        {
+          "id": "fight",
+          "text": "今日只论剑。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_boss_started",
+              "value": true
+            },
+            {
+              "type": "start_battle",
+              "enemyGroupId": "ch3_boss_yunshen"
+            }
+          ],
+          "nextNodeId": "ch3_battle_wait"
+        }
+      ]
+    },
+    "ch3_boss_truth": {
+      "id": "ch3_boss_truth",
+      "speaker": "云深子",
+      "text": "棋子？他们每个人都有自己的执念。萧寒恨正道，红绡怕我，白芷想护同门，雪团念着旧主——我不过给了他们一个活下去的理由。倒是你，当年以己身为剑封我，如今可还愿再为这些凡人死一次？",
+      "options": [
+        {
+          "id": "willing",
+          "text": "我愿意。但不是为你口中的正道——是为了那些具体的人。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_boss_started",
+              "value": true
+            },
+            {
+              "type": "change_sword_heart",
+              "delta": 5
+            },
+            {
+              "type": "start_battle",
+              "enemyGroupId": "ch3_boss_yunshen"
+            }
+          ],
+          "nextNodeId": "ch3_battle_wait"
+        },
+        {
+          "id": "alive",
+          "text": "我不为谁死。我要活着斩断这因果。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_boss_started",
+              "value": true
+            },
+            {
+              "type": "change_sword_heart",
+              "delta": 3
+            },
+            {
+              "type": "start_battle",
+              "enemyGroupId": "ch3_boss_yunshen"
+            }
+          ],
+          "nextNodeId": "ch3_battle_wait"
+        }
+      ]
+    },
+    "ch3_boss_after": {
+      "id": "ch3_boss_after",
+      "speaker": "云深子",
+      "text": "……咳。千年前你封我，用的也是这一剑。可你杀不了我——只要这山里还有人的贪念，封印就会再薄一分。去吧，去记忆里看看，当年的你究竟为何要救这些凡人。",
+      "options": [
+        {
+          "id": "promise",
+          "text": "你输了。但我会亲手把封印补上。",
+          "effects": [
+            {
+              "type": "change_sword_heart",
+              "delta": 5
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_boss_after_done",
+              "value": true
+            }
+          ],
+          "nextNodeId": "ch3_boss_after_2"
+        },
+        {
+          "id": "ask",
+          "text": "记忆在哪里？",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_boss_after_done",
+              "value": true
+            }
+          ],
+          "nextNodeId": "ch3_boss_after_2"
+        }
+      ]
+    },
+    "ch3_boss_after_2": {
+      "id": "ch3_boss_after_2",
+      "speaker": "云深子",
+      "text": "祭坛之后，那扇映着你影子的门。记住，疏影——你上一次走进那里时，也做了和我一样的选择。",
+      "options": [
+        {
+          "id": "ok",
+          "text": "我一定会回来。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_memory_arrival": {
+      "id": "ch3_memory_arrival",
+      "speaker": "旁白",
+      "text": "你推开那扇映着自身倒影的门。白城、剑冢、封印之地都消失了，只剩一面无边无际的水镜，镜中站着另一个你。她抬起手，与你隔着千年光阴相望。",
+      "options": [
+        {
+          "id": "approach",
+          "text": "走向镜中人。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ch3_memory_entered",
+              "value": true
+            },
+            {
+              "type": "change_sword_heart",
+              "delta": 2
+            }
+          ],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_memory_wait": {
+      "id": "ch3_memory_wait",
+      "speaker": "心象·疏影",
+      "text": "你的心还乱着。封印之地的那个‘你’，还站在你的来路上。先去把该问的问完、该斩的斩断，再回来见我。",
+      "options": [
+        {
+          "id": "back",
+          "text": "我这就回去。",
+          "effects": [],
+          "nextNodeId": ""
+        }
+      ]
+    },
+    "ch3_memory_final": {
+      "id": "ch3_memory_final",
+      "speaker": "心象·疏影",
+      "text": "我是你前世留在剑骨里的一点执念。千年前，你以身化剑，把云深魔君封在山下；千年后，封印将破，他等的就是你回来替他开门。现在，告诉我——这一世，你的剑要为什么而出？",
+      "options": [
+        {
+          "id": "guard",
+          "text": "以剑守护苍生，斩断千年因果。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ending_route",
+              "value": "good"
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_final_choice_made",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_chose_guard",
+              "value": true
+            },
+            {
+              "type": "change_morality",
+              "delta": 15
+            },
+            {
+              "type": "change_sword_heart",
+              "delta": 10
+            },
+            {
+              "type": "trigger_ending"
+            }
+          ],
+          "nextNodeId": ""
+        },
+        {
+          "id": "retire",
+          "text": "不恋权柄，与所念之人归隐白城。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ending_route",
+              "value": "neutral"
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_final_choice_made",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_chose_retire",
+              "value": true
+            },
+            {
+              "type": "trigger_ending"
+            }
+          ],
+          "nextNodeId": ""
+        },
+        {
+          "id": "demon",
+          "text": "既然正道虚伪，便由我执掌魔焰。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ending_route",
+              "value": "bad"
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_final_choice_made",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_chose_demon",
+              "value": true
+            },
+            {
+              "type": "change_morality",
+              "delta": -30
+            },
+            {
+              "type": "trigger_ending"
+            }
+          ],
+          "nextNodeId": ""
+        },
+        {
+          "id": "other",
+          "text": "我不信命，去寻另一条无人走过的剑道。",
+          "effects": [],
+          "nextNodeId": "ch3_memory_hidden"
+        }
+      ]
+    },
+    "ch3_memory_hidden": {
+      "id": "ch3_memory_hidden",
+      "speaker": "心象·疏影",
+      "text": "还有两条只有你能走的路。一条把真相交还给天下，一条把自己交还给云深。无论哪一条，都不会有人替你记得。",
+      "options": [
+        {
+          "id": "truth",
+          "text": "以剑为证，将千年真相昭告天下。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ending_route",
+              "value": "hidden_true"
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_final_choice_made",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_chose_truth",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "knows_master_truth",
+              "value": true
+            },
+            {
+              "type": "trigger_ending"
+            }
+          ],
+          "nextNodeId": ""
+        },
+        {
+          "id": "elusive",
+          "text": "携真相隐入云深，从此无人知晓。",
+          "effects": [
+            {
+              "type": "set_flag",
+              "flag": "ending_route",
+              "value": "hidden_ironic"
+            },
+            {
+              "type": "set_flag",
+              "flag": "elusive_ending",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_final_choice_made",
+              "value": true
+            },
+            {
+              "type": "set_flag",
+              "flag": "ch3_chose_elusive",
+              "value": true
+            },
+            {
+              "type": "trigger_ending"
+            }
+          ],
+          "nextNodeId": ""
+        },
+        {
+          "id": "back",
+          "text": "（合上心念，再想想）",
+          "effects": [],
+          "nextNodeId": "ch3_memory_final"
+        }
+      ]
+    }
+  }
+}

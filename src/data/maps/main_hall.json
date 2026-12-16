@@ -87,6 +87,25 @@
           "y": 110,
           "w": 16,
           "h": 16
+        },
+        {
+          "id": "mh_to_alchemy",
+          "type": "teleport",
+          "x": 520,
+          "y": 96,
+          "w": 48,
+          "h": 48,
+          "target": "alchemy_hall",
+          "targetX": 240,
+          "targetY": 264
+        },
+        {
+          "id": "story_cat_spot",
+          "type": "story_trigger",
+          "x": 440,
+          "y": 240,
+          "w": 32,
+          "h": 32
         }
       ]
     }

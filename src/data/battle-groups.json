@@ -2,59 +2,120 @@
   {
     "id": "demo_forest",
     "name": "林间试炼",
-    "enemies": ["wood_spirit"],
+    "enemies": [
+      "wood_spirit"
+    ],
     "backgroundColor": 2565927
   },
   {
     "id": "demo_cave",
     "name": "岩洞遭遇",
-    "enemies": ["stone_golem", "wood_spirit"],
+    "enemies": [
+      "stone_golem",
+      "wood_spirit"
+    ],
     "backgroundColor": 3354153
   },
   {
     "id": "demo_volcano",
     "name": "火山边缘",
-    "enemies": ["flame_fox", "flame_fox"],
+    "enemies": [
+      "flame_fox",
+      "flame_fox"
+    ],
     "backgroundColor": 5905178
   },
   {
     "id": "demo_river",
     "name": "河畔之战",
-    "enemies": ["water_serpent"],
+    "enemies": [
+      "water_serpent"
+    ],
     "backgroundColor": 2302755
   },
   {
     "id": "demo_mixed",
     "name": "五行混战",
-    "enemies": ["wood_spirit", "stone_golem", "flame_fox"],
+    "enemies": [
+      "wood_spirit",
+      "stone_golem",
+      "flame_fox"
+    ],
     "backgroundColor": 1973790
   },
   {
     "id": "ch1_woods",
     "name": "后山灵兽",
-    "enemies": ["wood_spirit", "wood_spirit"],
+    "enemies": [
+      "wood_spirit",
+      "wood_spirit"
+    ],
     "backgroundColor": 2565927
   },
   {
     "id": "ch1_deep_woods",
     "name": "深林遇袭",
-    "enemies": ["spirit_wolf", "wood_spirit", "dark_spy"],
+    "enemies": [
+      "spirit_wolf",
+      "wood_spirit",
+      "dark_spy"
+    ],
     "backgroundColor": 1973790,
-    "companionIds": ["xuetuan"]
+    "companionIds": [
+      "xuetuan"
+    ]
   },
   {
     "id": "ch1_corruption",
     "name": "腐化之源",
-    "enemies": ["corrupted_spirit", "dark_spy"],
+    "enemies": [
+      "corrupted_spirit",
+      "dark_spy"
+    ],
     "backgroundColor": 1315860,
-    "companionIds": ["xuetuan"]
+    "companionIds": [
+      "xuetuan"
+    ]
   },
   {
     "id": "ch1_boss_xiaohan_clone",
     "name": "大师兄的试炼",
-    "enemies": ["xiaohan_sword_clone"],
+    "enemies": [
+      "xiaohan_sword_clone"
+    ],
     "backgroundColor": 1973790,
     "type": "story",
     "returnMapId": "back_mountain"
+  },
+  {
+    "id": "side_brother_ambush",
+    "name": "后山伏击",
+    "enemies": [
+      "dark_spy",
+      "dark_spy"
+    ],
+    "backgroundColor": 1973790,
+    "type": "story",
+    "returnMapId": "back_mountain"
+  },
+  {
+    "id": "ch3_tomb_guardian",
+    "name": "剑冢试炼",
+    "enemies": [
+      "tomb_guardian"
+    ],
+    "backgroundColor": 1315860,
+    "type": "story",
+    "returnMapId": "sword_tomb"
+  },
+  {
+    "id": "ch3_boss_yunshen",
+    "name": "封印之战",
+    "enemies": [
+      "yunshen_boss"
+    ],
+    "backgroundColor": 1315860,
+    "type": "story",
+    "returnMapId": "seal_grounds"
   }
 ]

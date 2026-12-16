@@ -165,6 +165,18 @@ export class SwordHeartSystem {
     }
   }
 
+  /** Restore saved progress without emitting level-up events (clamped, NaN-safe). */
+  loadProgress(level: number, exp: number, alignment?: SwordHeartAlignment): void {
+    this.level = Math.max(1, Math.min(SWORD_HEART_MAX_LEVEL, Math.floor(Number.isFinite(level) ? level : 1)));
+    this.exp = Math.max(0, Math.floor(Number.isFinite(exp) ? exp : 0));
+    if (alignment) this.alignment = alignment;
+  }
+
+  /** Cumulative exp needed to reach a level (public read-only helper for persistence). */
+  getExpForLevel(level: number): number {
+    return this.calculateExpForLevel(level);
+  }
+
   getMilestoneForLevel(level: number): SwordHeartMilestone | undefined {
     return this.milestonesByLevelDesc.find((m) => m.level <= level);
   }

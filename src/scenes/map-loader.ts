@@ -20,6 +20,7 @@ export interface MapObject {
     hint?: string;
     itemId?: string;
     flag?: string;
+    flags?: string[];
   };
 }
 
@@ -219,6 +220,24 @@ export class MapLoader {
           marker.setName('teleport-visual-' + vzKey);
           visuals.push(marker);
         }
+      }
+      // 非 NPC 的交互物（如祭坛）加一枚柔和菱形提示，按 E 可交互
+      if (obj.type === 'interactable' && !obj.id.startsWith('npc_')) {
+        const cx = obj.x + obj.w / 2;
+        const cy = obj.y + obj.h / 2;
+        const marker = this.scene.add.rectangle(cx, cy, 7, 7, 0xffd166, 0.65);
+        marker.setAngle(45);
+        marker.setDepth(0.7);
+        marker.setName('interactable-marker-' + obj.id);
+        this.scene.tweens.add({
+          targets: marker,
+          alpha: 0.25,
+          duration: 900,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+        visuals.push(marker);
       }
       // NPC interaction zones, encounters and story triggers get no debug
       // rectangles: their feedback is the NPC "按 E 对话" prompt, visible
