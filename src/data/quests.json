@@ -91,7 +91,7 @@
             "id": "read_letter",
             "type": "reach",
             "description": "回到弟子居所并打开信件",
-            "targetId": "return_housing",
+            "targetId": "disciples_housing",
             "requiredCount": 1
           }
         ]
@@ -196,7 +196,7 @@
             "id": "find_brother",
             "type": "reach",
             "description": "在后山找到大师兄",
-            "targetId": "back_mountain_brother",
+            "targetId": "back_mountain",
             "requiredCount": 1
           }
         ]
@@ -242,7 +242,7 @@
             "id": "locate_cat",
             "type": "reach",
             "description": "找到灵猫",
-            "targetId": "main_hall_cat",
+            "targetId": "main_hall",
             "requiredCount": 1
           }
         ]

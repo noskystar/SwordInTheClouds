@@ -6,7 +6,7 @@
  *   enemies       → skills / items
  *   battle-groups → enemies
  *   dialogues     → items / battle-groups / characters & NPC / 内部节点连通性
- *   quests        → items / enemies / NPC / reach 目标
+ *   quests        → items / enemies / NPC / reach 目标（合法形态：地图 id，或地图内对象 id）
  *   recipes       → items
  *   maps          → battle-groups / maps(传送点) / dialogues / NPC
  *
@@ -14,7 +14,9 @@
  *   ERROR — 运行时代码实际消费路径上的引用断裂，发现即非零退出；
  *   WARN  — 目标目录分散（NPC 分属 characters.json 与场景配置）、
  *           或引用尚未接入运行时（如地图 interactable 的 dialogueId）、
- *           或剧情占位标记（reach 目标），仅报告不阻断。
+ *           或未数据化的剧情占位标记（既不是地图 id 也不是地图对象 id 的 reach 目标），仅报告不阻断。
+ *   NOTE  — 已登记的已知遗留样例（例：未被运行时加载的 demo-dialogue 的示例占位角色），
+ *           显式登记并说明原因，不阻断、不静默忽略；未登记的新问题仍走 WARN/ERROR。
  *
  * 用法：node qa-scripts/validate-data.mjs
  */
@@ -28,6 +30,7 @@ const DATA_DIR = path.join(ROOT, 'src', 'data');
 
 const errors = [];
 const warnings = [];
+const notices = [];
 
 const error = (msg) => errors.push(msg);
 const warn = (msg) => warnings.push(msg);
@@ -97,6 +100,27 @@ const questIds = collectIds(quests, 'quests');
 collectIds(recipes, 'recipes');
 const characterIds = collectIds(characters, 'characters');
 const mapIds = new Set(maps.keys());
+
+/**
+ * 地图内对象（story_trigger / interactable / teleport / encounter 等）的 id 全集。
+ * reach 目标若指向它们，任务追踪箭头可通过 overworld-scene.resolveQuestTargetPosition()
+ * 找到对应对象（如 back_mountain 的 story_dantang_residue、story_xiaohan_forbidden）。
+ */
+const mapObjectIds = new Set();
+for (const map of maps.values()) {
+  for (const obj of map.layers?.objects?.items ?? []) {
+    if (obj.id) mapObjectIds.add(obj.id);
+  }
+}
+
+/**
+ * 已知遗留样例（精确到 “对话文件:好感目标”，不做通配）：
+ * demo-dialogue.json 是早期演示数据，未被任何场景 / NPC 加载（overworld-scene 只 import
+ * chapter1 / alchemy / chapter3 / side-quests），其中 "elder" 是示例占位角色、不在 characters.json。
+ * 登记后输出 NOTE 说明并保留文件，不阻断校验；任何其它缺失的好感目标仍照常 WARN。
+ */
+const LEGACY_SAMPLE_AFFINITY_TARGETS = new Set(['demo-dialogue:elder']);
+const legacyAffinityNodes = new Map(); // "file:npcId" -> Set<nodeId>
 
 /** NPC 域 = characters.json ∪ overworld-scene.ts npcConfigsByMap 中的剧情 NPC */
 function extractOverworldNpcIds() {
@@ -175,13 +199,26 @@ for (const [file, doc] of dialogues) {
           );
         }
         if (effect.type === 'change_affinity' && !npcIds.has(effect.npcId)) {
-          warn(
-            `[dialogues→characters] "${file}" 节点 "${nodeId}" 的好感度目标 "${effect.npcId}" 不在 characters.json 或场景 NPC 配置中`
-          );
+          const legacyKey = `${file}:${effect.npcId}`;
+          if (LEGACY_SAMPLE_AFFINITY_TARGETS.has(legacyKey)) {
+            if (!legacyAffinityNodes.has(legacyKey)) legacyAffinityNodes.set(legacyKey, new Set());
+            legacyAffinityNodes.get(legacyKey).add(nodeId);
+          } else {
+            warn(
+              `[dialogues→characters] "${file}" 节点 "${nodeId}" 的好感度目标 "${effect.npcId}" 不在 characters.json 或场景 NPC 配置中`
+            );
+          }
         }
       }
     }
   }
+}
+
+for (const [key, nodes] of legacyAffinityNodes) {
+  const [file, npcId] = key.split(':');
+  notices.push(
+    `[dialogues→characters] 已知遗留样例：“${file}” 节点 ${[...nodes].join('、')} 的好感目标 “${npcId}” 是示例占位角色（该文件未被任何场景加载，仅作早期演示样例保留）`
+  );
 }
 
 // quests → items / enemies / NPC / reach 目标
@@ -217,9 +254,14 @@ for (const quest of quests) {
           }
           break;
         case 'reach':
-          if (!mapIds.has(target)) {
+          // reach 目标的两种合法形态：
+          //  1) 地图 id（如 white_city）—— 抵达该地图即推进；
+          //  2) 地图对象 id（如 back_mountain 的 story_trigger "story_dantang_residue"）——
+          //     任务追踪箭头经 resolveQuestTargetPosition() 定位到该对象。
+          // 两者都不是才视为未数据化的占位标记并 WARN，避免掩盖真实断裂。
+          if (!mapIds.has(target) && !mapObjectIds.has(target)) {
             warn(
-              `[quests→reach] 任务 "${quest.id}" 目标 "${objective.id}" 的到达点 "${target}" 不是地图 id（剧情占位标记，尚未数据化）`
+              `[quests→reach] 任务 "${quest.id}" 目标 "${objective.id}" 的到达点 "${target}" 既不是地图 id 也不是地图对象 id（未数据化的剧情占位标记）`
             );
           }
           break;
@@ -276,8 +318,9 @@ console.log(
 
 for (const msg of errors) console.error(`ERROR ${msg}`);
 for (const msg of warnings) console.warn(`WARN  ${msg}`);
+for (const msg of notices) console.log(`NOTE  ${msg}`);
 
-console.log(`\n结果: ${errors.length} 个断裂错误, ${warnings.length} 个警告`);
+console.log(`\n结果: ${errors.length} 个断裂错误, ${warnings.length} 个警告, ${notices.length} 条已知遗留说明`);
 if (errors.length > 0) {
   console.error('校验失败：存在引用断裂。');
   process.exit(1);
