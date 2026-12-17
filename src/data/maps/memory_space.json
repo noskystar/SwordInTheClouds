@@ -3,25 +3,42 @@
   "height": 18,
   "tileWidth": 16,
   "tileHeight": 16,
-  "spawnPoint": { "x": 192, "y": 232 },
+  "spawnPoint": {
+    "x": 192,
+    "y": 232
+  },
   "bg": "bg_memory_space",
   "layers": {
-    "ground": { "type": "ground", "fill": "stone" },
+    "ground": {
+      "type": "ground",
+      "fill": "stone"
+    },
     "collision": {
       "type": "collision",
-      "rects": [
-        { "x": 0, "y": 0, "w": 24, "h": 1 },
-        { "x": 0, "y": 17, "w": 24, "h": 1 },
-        { "x": 0, "y": 0, "w": 1, "h": 18 },
-        { "x": 23, "y": 0, "w": 1, "h": 18 },
-        { "x": 10, "y": 6, "w": 4, "h": 3 }
-      ]
+      "rects": []
     },
     "objects": {
       "type": "objects",
       "items": [
-        { "id": "ms_to_seal", "type": "teleport", "x": 168, "y": 256, "w": 48, "h": 32, "target": "seal_grounds", "targetX": 240, "targetY": 248 },
-        { "id": "npc_ch3_memory_echo", "type": "interactable", "x": 184, "y": 152, "w": 16, "h": 24 }
+        {
+          "id": "ms_to_seal",
+          "type": "teleport",
+          "x": 168,
+          "y": 256,
+          "w": 48,
+          "h": 32,
+          "target": "seal_grounds",
+          "targetX": 240,
+          "targetY": 248
+        },
+        {
+          "id": "npc_ch3_memory_echo",
+          "type": "interactable",
+          "x": 184,
+          "y": 152,
+          "w": 16,
+          "h": 24
+        }
       ]
     }
   }

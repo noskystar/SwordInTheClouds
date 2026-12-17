@@ -871,7 +871,7 @@ export class OverworldScene extends Scene {
     this.teleportPrompts.clear();
 
     this.children.list
-      .filter((child) => child.name === 'map-object' || child.name === 'ground-tile' || child.name === 'teleport-hint')
+      .filter((child) => child.name === 'map-object' || child.name === 'ground-tile' || child.name === 'teleport-hint' || child.name === 'collision-debug')
       .forEach((child) => child.destroy());
     this.npcs.forEach((npc) => npc.destroy());
     this.npcs = [];

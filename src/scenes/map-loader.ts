@@ -1,4 +1,5 @@
 import { Scene } from 'phaser';
+import { isCollisionDebugEnabled } from '../utils/collision-debug';
 
 export interface MapObject {
   id: string;
@@ -65,6 +66,9 @@ const GROUND_COLORS: Record<string, number> = {
 /** Debug 可视化颜色（按对象类型） */
 
 export class MapLoader {
+  /** 是否绘制碰撞调试高亮层（?collision=1 或 localStorage 开关；仅开发排查用）。 */
+  private readonly collisionDebug: boolean = isCollisionDebugEnabled();
+
   constructor(private scene: Scene) {}
 
   loadMap(mapData: MapData): LoadedMap {
@@ -93,6 +97,10 @@ export class MapLoader {
       obstacle.setDepth(1);
     }
 
+    if (this.collisionDebug) {
+      this.createCollisionDebugOverlay(mapData, tw, th);
+    }
+
     this.scene.physics.world.setBounds(0, 0, mapWidth, mapHeight);
 
     return {
@@ -103,6 +111,24 @@ export class MapLoader {
       objects: [...mapData.layers.objects.items],
       groundSprites,
     };
+  }
+
+  /**
+   * 碰撞调试高亮层（?collision=1）：以半透明红块 + 黄色描边标出 collision.rects 的实际世界范围，
+   * 与背景插画里可见的障碍物对照。纯视觉对象、不可交互，loadMap 清理时按名称 'collision-debug' 销毁。
+   */
+  createCollisionDebugOverlay(mapData: MapData, tw: number, th: number): Phaser.GameObjects.Rectangle[] {
+    const boxes: Phaser.GameObjects.Rectangle[] = [];
+    for (const rect of mapData.layers.collision.rects) {
+      const w = rect.w * tw;
+      const h = rect.h * th;
+      const box = this.scene.add.rectangle(rect.x * tw + w / 2, rect.y * th + h / 2, w, h, 0xff2d55, 0.32);
+      box.setStrokeStyle(1, 0xffe066, 0.95);
+      box.setDepth(40);
+      box.setName('collision-debug');
+      boxes.push(box);
+    }
+    return boxes;
   }
 
   /** 生成（并缓存）单块地面瓦片贴图 */
