@@ -243,3 +243,10 @@ public/assets/
 - **行走动画**：本轮未获得真实四方向多帧行走素材，`src/entities/player.ts` 继续使用程序化上下 bob + 轻微 rotation sway，并按移动水平方向翻转单帧立绘；不伪造多帧动画。原 `player_walk_spritesheet.png`（四格同帧）与未登记的 `player_walk.png` 仍不作为动画使用。
 - **背景素材**：本轮未改美术/背景文件，第三章 4 张 `bg_white_city.jpg` / `bg_sword_tomb.jpg` / `bg_seal_grounds.jpg` / `bg_memory_space.jpg` 仍为 PIL 程序绘制（1920×1080 JPEG），文件名与 `BootScene` 注册保持不变。
 - **触控 UI**：移动端触控控件（虚拟摇杆 + E/B/M + 对话推进区）由 `TouchControls.createIfTouch` 在 `isTouchDevice()` 为真时创建；本轮修复了对话选项 `Text` 在 `pinToScreen` 容器内点击命中偏移的问题（子项设 `scrollFactor(0)`），并新增 `qa-scripts/e2e-touch-expansion.mjs` 做 `hasTouch + isMobile` 上下文触摸冒烟（16/16）。触控按钮的逻辑屏幕命中中心为 E≈440、B≈524、M≈608（y≈309.6），详见 `docs/PLAYTEST_REPORT.md` 第 9 节。
+
+
+## 2026-12-17 补充：行走碰撞与背景插画的对齐
+
+- 行走碰撞已按背景插画中可辨认的落地障碍重做（不再使用与插画无关的旧网格大块与 1 瓦片隐形边界条），碰撞矩形数据在 `src/data/maps/*.json` 的 `layers.collision.rects`，清单见 `docs/PLAYTEST_REPORT.md` 第 10 节。
+- 由于背景是整幅插画拉伸铺满整张地图，本轮只对齐“地面上看得见的障碍物”：山门石碑/廊柱/岩石、主殿柱基与后殿台座、灵丹殿丹炉、冥想室蒲团与香炉、密室水晶、封印之地巨柱、万卷楼书架、云来镇摊位货台等；天空/远山/屋顶/森林地面仍可行走。若后续重画背景或把可走区限定为地面，需要同步更新 `collision.rects` 并用调试层核对。
+- **碰撞调试**：页面地址加 `?collision=1`（或 `localStorage.setItem('sitc_collision_debug','1')` 后刷新）会在游戏内以半透明红块 + 黄描边显示 `collision.rects` 的实际范围，用于核对碰撞与插画是否贴合；默认关闭，不产生额外对象。叠图脚本产物见 `qa-temp/collision-diag/new-*.jpg`（不入库）。

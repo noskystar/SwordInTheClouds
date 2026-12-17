@@ -242,3 +242,14 @@
 - **数据校验收敛**：`quests.json` 三个 reach 占位 target 改为真实地图 id；`validate-data.mjs` 承认地图对象 id 为合法 reach 目标，并将未加载的 `demo-dialogue.json` 中 `elder` 占位好感目标精确登记为 `NOTE`；`validate:data` 由 0 error / 10 warning 变为 0 error / 0 warning / 1 条遗留说明。
 - **验证**：`typecheck` 通过；`lint` 0 error（9 既有 warning）；`validate:data` 0 error / 0 warning；`npm test` 31 文件 / 410 用例通过；`build` 通过；`npm run test:e2e` 9 脚本 **200/200** 通过（原 7 脚本 135 + real-flow 49 + touch 16）。详见 `docs/PLAYTEST_REPORT.md` 第 9 节。
 - **仍未覆盖**：真机触控全流程、NG+ 二周目全流程、四方向多帧行走动画（保持程序化 bob/sway，素材未产出）、第三章背景美化未动（保持现有 PIL 程序绘制）、Boss 低等级/极限用药的穷举。
+
+
+---
+
+## 追加进度（2026-12-17）：修复“隐形墙”——碰撞按背景插画重做 + 可视化调试
+
+- **问题根因**：`layers.collision.rects` 是按 16px 网格手写、只建物理刚体不渲染的不可见矩形（4 条 1-tile 旧边界条 + 1～4 个任意大块），而背景是后来加入的 1920×1080 整幅插画拉伸铺满地图，两套数据从未对位 → 经常撞上看不见的墙，同时画面上明显的柱子/丹炉/石碑反而能穿。
+- **重做 13 张地图碰撞**：删除全部隐形边界条（改由物理世界边界 + `setCollideWorldBounds` 约束）与任意大块；只为插画里可辨认的落地障碍物建碰撞——山门 2 石碑 + 2 廊柱 + 2 侧岩石（6）、主殿 6 柱基 + 后殿台座（7）、弟子居所灌木/盆栽树底/右前岩石（3）、冥想室 4 蒲团 + 香炉（5）、灵丹殿 4 丹炉（4）、密室 3 簇水晶（3）、封印之地 4 巨柱（4）、万卷楼左右两排书架（2，并移除 objects 内旧 bookshelf_1..4 死数据）、云来镇右侧摊位货台（1）；后山/剑冢/白城/记忆空间无明确落地障碍 → 全开放（0）。`ah_to_main_hall` 落点由 `(320,96)` 移至台座前空地 `(320,120)`。
+- **碰撞调试开关**：新增 `src/utils/collision-debug.ts` 与 `MapLoader.createCollisionDebugOverlay()`：`?collision=1` 或 `localStorage.sitc_collision_debug='1'` 时用半透明红块 + 黄描边标出碰撞矩形；默认零额外对象，`loadMap` 清理时销毁旧层。新增 `tests/collision-debug.test.ts`（4 例）。
+- **验证**：`typecheck` 通过；`lint` 0 error（9 既有 warning）；`npm test` 32 文件 / 414 用例通过（含 13 图 BFS 可达性/落点校验）；`build` 通过；`e2e-map-portals.mjs` 19/19（13 条传送门真实走位 + 新增 4 条：默认无调试层、`?collision=1` 山门 6 框几何与 JSON 一致、`(180,276)` 向上停在石碑下沿 y=255、`(320,100)` 向上可达 y=4 而旧边界会停在 y≈21）；`e2e-expansion` 41、`e2e-real-flow` 49、`e2e-touch-expansion` 16 在新碰撞下均通过；完整 `test:e2e` 9 脚本 **204/204**。
+- **边界**：本轮原则是“只为可辨认落地障碍建碰撞，其余保持可走”，未把可走区严格限定为地面（山门云海/远山、白城屋顶与天空、后山与剑冢整片仍可走）；碰撞为轴对齐矩形、目测标定，无像素级 mask / 斜边；严格的“可走区=地面”需重画构图或逐像素掩码，属后续美术/关卡迭代。详见 `docs/PLAYTEST_REPORT.md` 第 10 节（叠图在 `qa-temp/collision-diag/`）。
