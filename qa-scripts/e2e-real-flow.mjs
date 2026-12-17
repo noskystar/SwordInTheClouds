@@ -560,3 +560,68 @@ try {
   w = await walkPortal({ from: 'white_city', sx: 90, sy: 280, key: 'ArrowLeft', target: 'alchemy_secret_room', label: '真实走位传送 wc_to_alchemy：白城→密室' });
   w = await walkPortal({ from: 'alchemy_secret_room', sx: 160, sy: 180, key: 'ArrowDown', target: 'alchemy_hall', label: '真实走位传送 secret_to_hall：密室→灵丹殿（返程）' });
   w = await walkPortal({ from: 'alchemy_hall', sx: 240, sy: 270, key: 'ArrowDown', target: 'main_hall', label: '真实走位传送 ah_to_main_hall：灵丹殿→主殿' });
+
+  // ---------- 云深子：残血战败 → 休整重试 → 真实逐回合胜利 ----------
+  await place('seal_grounds', 240, 158);
+  await page.evaluate(() => { const s = window.__game.scene.getScene('OverworldScene'); s.profile.hp = 1; s.profile.mp = s.profile.maxMp; s.autoSave(); });
+  await sleep(300);
+  let beforeBoss = await getState();
+  await tap('e', 80);
+  r = await driveDialogue(POLICY, { label: '云深子（首次）' });
+  record('真实键盘：云深子对话选「今日只论剑」进入残血战斗', r.kind === 'battle' && r.nodes.includes('ch3_boss_intro'), `hp=${beforeBoss.ow?.hp}/${beforeBoss.ow?.maxHp} lv=${beforeBoss.ow?.level} nodes=${r.nodes.join('>')}`);
+  fight = await fightByKeyboard({ label: '云深子（残血战败）', mode: 'lose', maxMs: 120000 });
+  await shot('09-boss-defeat');
+  r = await driveDialogue(POLICY, { label: 'Boss 战败后', waitMs: 1500 });
+  await sleep(400);
+  st = await getState();
+  const loseHp = Math.round((st.ow?.maxHp ?? 0) * 0.35);
+  record('战败返回：封印之地 / 未写 ch3_boss_defeated / 无经验 / HP 35%', fight.result === 'returned' && st.ow?.map === 'seal_grounds' && st.ow?.flags.ch3_boss_defeated !== true && st.ow?.hp === loseHp && expTotalOf(st.ow) === expTotalOf(beforeBoss.ow) && (st.ow?.activeQuests ?? []).includes('main_chapter3'), `turns=${fight.turns} hp=${st.ow?.hp}/${st.ow?.maxHp} expected=${loseHp} expGain=${expTotalOf(st.ow) - expTotalOf(beforeBoss.ow)} nodes=${r.nodes.join('>') || 'none'}`);
+  // 存档结构：player.stats.hp / player.stats.maxHp（不是 player.hp）
+  const saveLose = await waitForSaved((s) => s.player?.stats?.hp === loseHp && s.player?.stats?.maxHp === st.ow?.maxHp && s.story?.flags?.ch3_boss_defeated !== true, 'boss 战败存档', 12000);
+  record('战败残血/未通关由自然自动存档持久化', !!saveLose, `saveHp=${saveLose?.player?.stats?.hp}/${saveLose?.player?.stats?.maxHp} saveLv=${saveLose?.player?.level}`);
+  await page.evaluate(() => { const s = window.__game.scene.getScene('OverworldScene'); s.profile.hp = s.profile.maxHp; s.profile.mp = s.profile.maxMp; s.autoSave(); });
+  await place('seal_grounds', 240, 158);
+  await sleep(250);
+  beforeBoss = await getState();
+  await tap('e', 80);
+  r = await driveDialogue(POLICY, { label: '云深子（重试）' });
+  record('战败后可重新对话并再战云深子', r.kind === 'battle' && r.nodes.includes('ch3_boss_intro'), `kind=${r.kind} lv=${beforeBoss.ow?.level}`);
+  fight = await fightByKeyboard({ label: '云深子（真实回合）', mode: 'win', maxMs: 240000 });
+  await shot('10-boss-victory-return');
+  record('云深子：真实逐回合战斗胜利并返回封印之地', fight.result === 'returned' && fight.map === 'seal_grounds' && fight.turns >= 3 && fight.group === 'ch3_boss_yunshen', `turns=${fight.turns} actions=${JSON.stringify(fight.actions)} potions=${fight.potionUsed} startHp=${fight.startHp}/${fight.startMaxHp} endHp=${fight.hp}/${fight.maxHp} minHp=${fight.minHp} lvStart=${beforeBoss.ow?.level} lvAfter=${fight.level} ms=${fight.elapsedMs}`);
+  r = await driveDialogue(POLICY, { label: 'Boss 战后', waitMs: 1600 });
+  await place('seal_grounds', 240, 158);
+  let postNodes = [...r.nodes];
+  if (!(await getState()).ow?.dlg) { await tap('e', 80); await sleep(250); }
+  r = await driveDialogue(POLICY, { label: 'Boss 战后交谈', waitMs: 700 });
+  postNodes = postNodes.concat(r.nodes);
+  await sleep(400);
+  st = await getState();
+  const bossGain = expTotalOf(st.ow) - expTotalOf(beforeBoss.ow);
+  record('击败云深子：ch3_boss_defeated / 经验 +300 / 战后对话完成', st.ow?.flags.ch3_boss_defeated === true && bossGain >= 300 && st.ow?.map === 'seal_grounds', `expGain=${bossGain} lv=${st.ow?.level} hp=${st.ow?.hp}/${st.ow?.maxHp} postNodes=${postNodes.join('>') || 'none'}`);
+  await shot('11-boss-after-dialogue');
+  w = await walkPortal({ from: 'seal_grounds', sx: 240, sy: 70, key: 'ArrowUp', target: 'memory_space', label: '击败云深子后经 sg_to_memory 重返记忆空间' });
+  await place('memory_space', 192, 188);
+  await tap('e', 80);
+  r = await driveDialogue(POLICY, { label: '最终抉择', maxMs: 60000 });
+  const ending = await waitFor((s) => s.endingId !== null, 15000, 'ending scene');
+  // 结局场景启动比对话关闭略晚：driveDialogue 可能先返回 closed，由 waitFor(endingId) 确认 good 结局。
+  record('第三章最终抉择：真实键盘选「守护」后进入 good 结局', ending.endingId === 'good' && r.nodes.includes('ch3_memory_final'), `ending=${ending.endingId} kind=${r.kind} nodes=${r.nodes.join('>')}`);
+  await shot('12-ending-good');
+  const savedFinal = await waitForSaved((s) => (s.quests?.completed ?? []).includes('main_chapter3') && s.story?.flags?.chapter3_complete === true, 'final save', 15000);
+  record('第三章通关存档：main_chapter3 / chapter3_complete / chapter3_clear 等成就持久化', !!savedFinal && (savedFinal.story?.achievements ?? []).includes('chapter3_clear') && (savedFinal.story?.achievements ?? []).includes('five_paths'), `completed=${JSON.stringify(savedFinal?.quests?.completed)} achievements=${JSON.stringify(savedFinal?.story?.achievements)} lv=${savedFinal?.player?.level}`);
+} catch (e) {
+  console.error('脚本中断：', e);
+  try { await shot('FAIL-fatal'); } catch { /* ignore */ }
+  try {
+    const s = await getState();
+    console.error('中断时状态：', JSON.stringify({ active: s.active, map: s.ow?.map, node: s.ow?.node, options: s.ow?.options, dlg: s.ow?.dlg, battle: s.battle && { menu: s.battle.menu, index: s.battle.index, hp: s.battle.hp, mp: s.battle.mp, enemies: s.battle.enemies, logs: s.battle.logs }, ending: s.endingId }, null, 2).slice(0, 2500));
+  } catch { /* ignore */ }
+  record('脚本完整执行未中断', false, String(e).slice(0, 600));
+}
+const fatal = errors.filter((e) => !/favicon|net::ERR_ABORTED|AudioContext|user gesture/i.test(e));
+record('真实流程测试全程无 fatal console/page 错误', fatal.length === 0, fatal.slice(0, 4).join(' | '));
+console.log('\n===== Real Flow Summary =====');
+for (const x of results) console.log(`${x.ok ? '✅' : '❌'} ${x.step}${x.note ? ' — ' + x.note : ''}`);
+await browser.close();
+process.exit(results.every((x) => x.ok) ? 0 : 1);
