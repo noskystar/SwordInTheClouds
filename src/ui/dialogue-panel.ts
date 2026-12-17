@@ -468,6 +468,10 @@ export class DialoguePanel {
         fixedWidth: textWidth,
         wordWrap: { width: textWidth, useAdvancedWrap: true },
       }));
+      // 选项位于经 pinToScreen() 固定在屏幕上的容器内（容器 scrollFactor=0、scale 随相机 zoom 反算）。
+      // 子项若保持默认 scrollFactor=1，Phaser 的 hitTest 会按世界坐标反解，命中区整体偏移、鼠标/触摸都点不到；
+      // 与容器一致设 scrollFactor(0) 后，命中区与屏幕上的视觉位置重合。
+      text.setScrollFactor(0);
       text.setInteractive({ useHandCursor: true });
       text.on('pointerdown', () => {
         if (this.isTyping) return;
