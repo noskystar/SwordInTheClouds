@@ -271,3 +271,68 @@ npm run test:e2e
 - 第三章 4 张新背景为程序绘制（PIL 渐变/几何），观感不等同于 AI 超分的旧背景；行走动画仍为程序化 bob/sway（无多帧行走素材）。
 - 触控路径的代码保持可用，本地验证以桌面键鼠 E2E 为主，未对手机真机做新增内容的完整触控流程测试。
 
+
+> **2026-12-17 更新**：8.3 中“无真实键盘对话/逐回合战斗/新增传送门走位/触控 E2E”的边界已在第 9 节补强；8.2 / 8.3 保留为 2026-12-16 的历史记录。
+
+## 9. 真实流程验证、Boss 实测与触控冒烟（2026-12-17）
+
+### 9.1 本轮改动摘要
+
+- **补全 `qa-scripts/e2e-real-flow.mjs`（49 条断言）**：针对 8.3 列出的缺口，新增“真实键盘 + 真实逐回合战斗”的扩展内容 E2E，不再使用 `DialogueSystem.selectOption` 与 `BattleScene.handleBattleEnd` 快捷方式。
+  - 对话：全部通过 `page.keyboard` 发送真实的 `Space` / 方向键事件驱动（空格跳过打字与推进、方向键移动高亮、空格确认），按节点 id 断言实际选中的选项链，如 `al_hongxiao_first→al_hongxiao_look→al_hongxiao_smell→al_hongxiao_door`、`al_yaotong_first→al_yaotong_clue→al_yaotong_after`、`sq_cat_offer→sq_cat_accept`、`sq_cat_found→sq_cat_found_pick`、`sq_cat_return→sq_cat_reward`、`ch3_guide_talk→ch3_guide_direction`。
+  - 战斗：只用键盘驱动 `BattleScene` 真实回合——方向键在行动菜单选「攻击 / 剑诀 / 道具 / 防御」、空格确认、剑诀菜单选 `remote_sword_qi` 或 `heal_spring`、低血时用 `hp_potion`；不调用 `battleSystem` / `handleBattleEnd`，由 ATB 与伤害结算自然打完。
+  - 脚本入口仅做最小状态准备（完成开场链后设 `chapter1_complete`、`checked_missing_disciple`、一段 Lv.5 中段培养与剑心 60；可用 `E2E_START_LEVEL` 覆盖起点等级），之后的任务旗标、奖励、传送全部由真实操作产生。
+- **修复对话选项点击命中（`src/ui/dialogue-panel.ts`）**：`DialoguePanel` 选项 `Text` 位于经 `pinToScreen()` 固定在屏幕的容器内（容器 `scrollFactor=0`、`scale` 随相机 zoom 反算）。子项保持默认 `scrollFactor=1` 时 Phaser `hitTest` 按世界坐标反解，命中区整体偏移——**鼠标与触摸都点不到选项，此前只有键盘/推进区可用**。对每个选项 `Text` 设 `setScrollFactor(0)` 后命中区与视觉位置重合（`e2e-touch-expansion` 已验证触摸点选第 2 个选项 `ask_hint`）。
+- **新增 `qa-scripts/e2e-touch-expansion.mjs`（16 条断言）**：`hasTouch + isMobile` 上下文（844×390，canvas 693×390）与真实触摸事件（CDP `touchStart/touchMove/touchEnd`、`page.touchscreen.tap`）。
+- **数据校验收敛**：`src/data/quests.json` 中 3 个 reach 占位 `targetId` 改为真实地图 id（`return_housing→disciples_housing`、`back_mountain_brother→back_mountain`、`main_hall_cat→main_hall`）；`qa-scripts/validate-data.mjs` 承认“地图对象 id”为合法 reach 目标（`story_dantang_residue` / `story_xiaohan_forbidden` 是后山真实 `story_trigger`，任务箭头可定位），并把未被任何场景加载的 `demo-dialogue.json` 的 `elder` 占位好感目标按“文件:目标”精确登记为 `NOTE`。未知的新断裂仍照常 `WARN`/`ERROR`。
+- `package.json` 的 `test:e2e` 依次追加 `e2e-real-flow.mjs` 与 `e2e-touch-expansion.mjs`（第 8、9 个脚本）。
+
+### 9.2 验证结果（最终构建）
+
+| 命令 / 脚本 | 结果 |
+|---|---|
+| `npm run typecheck` | ✅ 通过 |
+| `npm run lint` | ✅ 0 error（9 个既有 `no-explicit-any` warning，未新增） |
+| `npm run validate:data` | ✅ 0 个断裂错误、**0 个警告**、1 条已登记遗留说明（`demo-dialogue` 的 `elder` 占位角色；该文件未被运行时加载） |
+| `npm test` | ✅ 31 个测试文件 / 410 个用例通过 |
+| `npm run build` | ✅ 通过 |
+| `e2e-real-flow.mjs` | ✅ **49/49**（起始 Lv.5 连跑两次与起始 Lv.4 一次均全绿） |
+| `e2e-touch-expansion.mjs` | ✅ **16/16** |
+| `npm run test:e2e`（9 个脚本） | ✅ **200/200**：`e2e-final` 12、`e2e-battle` 12、`e2e-systems` 21、`e2e-map-portals` 15、`e2e-playthrough` 21、`e2e-branches` 13、`e2e-expansion` 41、`e2e-real-flow` 49、`e2e-touch-expansion` 16 |
+
+### 9.3 真实流程覆盖明细（`e2e-real-flow.mjs`）
+
+- **灵丹殿**：由主殿真实按住方向键走入 `mh_to_alchemy` 到达灵丹殿；无凭据时真实按键顶石门 `ah_to_secret` 仍留在灵丹殿；真实键盘完成红绡 `look→smell→door→ask_yaotong` 与药童 `gentle→promise` 取得 `alchemy_clue`；再真实走入 `ah_to_secret` 进入密室，真实键盘选 `take→leave` 取得 `human_pill_evidence` 并写入 `human_pill_evidence_found`。
+- **支线一·寻找灵猫**：真实键盘接取（`accept→go`）→ 主殿触发 `sq_cat_found` 并选 `pick→back` → 获得 `cat_hair`（+80 经验）→ 回居所 `deliver→promise` 写入 `side_missing_cat_delivered`。
+- **支线二·大师兄的秘密**：真实键盘接取（`accept→go`）→ 后山触发萧寒对话 `stand→fight` → **真实逐回合伏击战**胜利 → 支线完成、获得 `brother_token` 与 `knows_brother_secret`（+220 经验，含任务 150 + 战斗 70）。
+- **第三章**：真实走入 `secret_to_white_city` 抵达白城，真实键盘 `enter` 接取 `main_chapter3`；守碑人 `ask_tomb→thanks` 写入 `ch3_guide_met`；真实走入 `wc_to_sword_tomb` 抵达剑冢并走完开场；剑冢守灵 `accept` → **真实逐回合试炼战** → 写入 `ch3_tomb_trial_passed`（+150 经验）；真实走入 `st_to_seal` 到封印之地、`sg_to_memory` 到记忆空间；未击败云深子时心象只给 `ch3_memory_wait`（真实键盘选「暂退」）且不触发结局。
+- **云深子 Boss（战败→重试→胜利）**：将生命设为 1 后真实对话选 `fight`，以「防御」真实战败；战败返回封印之地、**不写** `ch3_boss_defeated`、**无经验**、HP 恢复为最大生命的 35%（实测 63/180 与 58/166）、任务仍激活；**自然自动存档** 持久化 `player.stats.hp` 为 35% 残血且未通关（由战斗后自动存档写入，非赛前快照）；休整满血后再次真实对话选 `fight`，**真实逐回合击败云深子**，返回后写入 `ch3_boss_defeated` 并 +300 经验，战后对话 `ch3_boss_after→ch3_boss_after_2` 完成；再经 `sg_to_memory` 入记忆空间，真实键盘在 `ch3_memory_final` 选 `guard`（守护）→ **good 结局**；通关存档含 `main_chapter3`、`chapter3_complete` 与 `first_step / chapter3_clear / alchemy_truth / brother_secret / cat_home / sword_heart_clear / seal_breaker / five_paths` 等成就。
+- **新增传送门真实往返（11 个）**：`mh_to_alchemy`、`ah_to_secret`、`secret_to_hall`、`secret_to_white_city`、`wc_to_sword_tomb`、`st_to_white_city`、`st_to_seal`、`sg_to_sword_tomb`、`sg_to_memory`、`ms_to_seal`、`ah_to_main_hall`；其中 `ah_to_secret` 走两次（无凭据被挡、有线索进入）。起点用 `place()` 放到门前，进入传送门本身是真实按住方向键走入并轮询地图切换，落点确认不反弹。
+- 全程无 fatal console/page 错误。
+
+### 9.4 Boss 与关键战斗实测数据（真实逐回合，无快捷结算）
+
+| 战斗 | 起始等级 / 状态 | 回合数 | 行动统计 | 用药 | 最低血 | 战后 |
+|---|---|---|---|---|---|---|
+| 后山伏击（魔道探子×2） | Lv.5 满状态（166/166）入战，中途升级至 Lv.6 | 2 | 剑诀×2 | 0 | 155 | 胜，+220 经验（任务 150 + 战斗 70） |
+| 剑冢守灵·无涯 | Lv.6 入战（155/196） | 3 | 剑诀×3 | 0 | 93 | 胜，+150 经验，升级回满 180/180 |
+| 云深子（Lv.6，一次） | Lv.6 满血 180/230 | 4 | 剑诀×4 | 0 | 114 | 胜，+300 经验，余 114/180 |
+| 云深子（Lv.6，另一次） | Lv.6 满血 180/230 | 9 | 剑诀×6、道具×3 | 3 | 69 | 胜，+300 经验，余 110/180 |
+| 云深子（起始 Lv.4 路线，实际 Lv.5 入战） | Lv.5 满血 166/196 | 8 | 剑诀×5、道具×3、普攻×0 | 3 | 52 | 胜，+300 经验，升至 Lv.6 回满 180/180 |
+
+**平衡结论**：在“初始铁剑 + 布衣、剑心 60（含 `remote_sword_qi`）、Lv.5～Lv.6”的合理进度下，云深子 4–9 回合可击败；Lv.5 需要 3 瓶小还丹、最低血 52/196 仍能过，属于“有压力但可通过”。**本轮未修改 `enemies.json` / `battle-groups.json` / 奖励数值**（实测可通，无需调整）；起始 Lv.4（战斗中升至 Lv.5 对 Boss）也验证可通过。样本量小（每档 1–2 次）且伤害带随机浮动/暴击，数据仅供后续调参参考。
+
+### 9.5 触控冒烟结果与已知边界
+
+`e2e-touch-expansion.mjs`（16/16 通过）验证：移动端上下文下 `TouchControls` 创建并激活；摇杆真实拖动使角色向右再向左移动、松手后方向归零（实测 60→123→69）；触摸 E 按钮与陈师妹交互打开 `sq_cat_offer`；触摸推进区跳过打字（文字速度设慢以确保“跳过”可确定复现），触摸点选第 2 项 `ask_hint`→ 再选 `accept`→`go` 后关闭对话并接取 `side_missing_cat`；触摸 M 按钮打开暂停菜单；触摸「羁绊」「剑心」「成就」新页签分别选中 9/10/11；触摸核心「状态」页签仍选中 0；再次触摸 M 关闭菜单；全程无 fatal 错误。
+
+- 触控按钮在逻辑屏幕上的实际命中中心为 E=440、B=524、M=608（y≈309.6）：`TouchControls.createControls` 的 `btnGap=42` 加在经 zoom 换算后的世界坐标上，世界到逻辑屏幕比例为 `zoom/RENDER_SCALE=2`，已在脚本注释中说明。
+- 本轮触控验证基于 Chromium 的 `hasTouch + isMobile` 上下文与 CDP 真实触摸事件，**不是真机**，也未覆盖战斗触控、抽奖/合成/设置等全部页面；新增内容的完整手机真机流程仍需人工验证。
+- 对话选项的点击命中修复同样改善桌面鼠标点击（此前只能键盘或触摸推进区）；键盘路径不受影响（`e2e-systems` 等既有脚本回归通过）。
+
+### 9.6 仍未覆盖 / 保留的边界
+
+- 未做真机触控全流程；触控只覆盖“移动/交互/对话推进与点选/暂停菜单新页签/M 开关”冒烟。
+- NG+ 仅由 `e2e-expansion` 验证入口、继承与重置，未做二周目全流程通关。
+- 行走动画仍为 `player.ts` 的程序化 bob + rotation sway（无真实四方向多帧素材）；本轮未改美术/背景（第三章 4 张仍为 PIL 程序绘制），`docs/ASSETS_GUIDE.md` 说明保持有效。
+- Boss 实测每档 1–2 次，随机浮动下更低等级（如 Lv.3）或不用药的极限情况未系统穷举；“是否必须用药”未作为门槛断言。

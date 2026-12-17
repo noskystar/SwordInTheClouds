@@ -230,3 +230,15 @@
 - **系统接入**：新增 `story-progression.ts`，把好感/羁绊、剑心等级与技能池（`remote_sword_qi` / `sword_domain`）、境界加成汇入 `buildBattleStats` 的 `critRate`/`critDamage` 与战斗属性，并随存档持久化；旧存档缺字段有默认值。
 - **UI / 玩法**：暂停菜单新增「羁绊」「剑心」「成就」页（触摸、方向键、`0`/`-`/`=` 可达，核心 9 页 Tab 循环保持兼容）；后山遇敌改为可见明雷（接触触发 + 冷却，击败后本会话消失）；新增 11 项成就与结局后解锁的「新游戏+」。
 - **验证**：`npm test` 31 文件 / 410 用例通过；`typecheck`、`lint`（0 error，9 个既有 warning）、`validate:data`（0 error，10 warning）、`build` 通过；7 个 E2E 脚本 135/135 通过（新增 `e2e-expansion.mjs` 41 条）。范围与边界见 `docs/PLAYTEST_REPORT.md` 第 8 节。
+
+---
+
+## 追加进度（2026-12-17）：真实流程验证、Boss 实测与触控冒烟
+
+- **真实键盘 + 逐回合战斗 E2E**：补全并接入 `qa-scripts/e2e-real-flow.mjs`（49 条断言，`test:e2e` 第 8 个脚本）。告别 `selectOption` / `handleBattleEnd` 快捷方式：对话由键盘空格/方向键真实推进并点选，战斗由键盘在行动/剑诀/道具/目标菜单操作、按 ATB 与伤害结算自然打完。覆盖灵丹殿石门凭据→红绡/药童真实对话→密室取证、寻猫与大师兄支线（含后山伏击战）、剑冢守灵试炼、云深子 Boss 先 1 血战败→35% 残血/无经验/未通关/自动存档持久化→休整重试→真实回合胜利→good 结局；11 个新增传送门全部真实按键走入往返；奖励、经验、成就与通关存档落盘均有断言。起始 Lv.5 与 Lv.4 两种起点均 49/49 通过。
+- **Boss 数值平衡实测**：Lv.6（180/230）击败云深子 4–9 回合、用 0–3 瓶小还丹、最低血 69；起始 Lv.4 路线（实际 Lv.5 入战 166/196）8 回合 3 药、最低血 52 通过。后山伏击 2 回合、剑冢守灵 3 回合（均未用药）。结论是可通且有一定压力，**未改 `enemies.json` / `battle-groups.json` / 奖励**；样本 1–2 次/档，随机浮动与极限低等级未穷举。
+- **移动端触控冒烟**：新增 `qa-scripts/e2e-touch-expansion.mjs`（16 条断言，`test:e2e` 第 9 个脚本），`hasTouch + isMobile` 上下文 + CDP 真实触摸：摇杆拖动/松开归零、触摸 E 交互、触摸跳过打字、触摸点选非首项选项、触摸暂停菜单「羁绊/剑心/成就」页签（9/10/11）与核心「状态」页签（0）、触摸 M 开关菜单。
+- **修复对话选项点击命中**：`DialoguePanel` 选项 `Text` 在 `pinToScreen` 容器内需 `setScrollFactor(0)`，否则鼠标与触摸都点不到选项（此前仅键盘/推进区可用）；修复后触摸点选 `ask_hint` 等非首项可命中，桌面回归 `e2e-systems` 21/21 通过。
+- **数据校验收敛**：`quests.json` 三个 reach 占位 target 改为真实地图 id；`validate-data.mjs` 承认地图对象 id 为合法 reach 目标，并将未加载的 `demo-dialogue.json` 中 `elder` 占位好感目标精确登记为 `NOTE`；`validate:data` 由 0 error / 10 warning 变为 0 error / 0 warning / 1 条遗留说明。
+- **验证**：`typecheck` 通过；`lint` 0 error（9 既有 warning）；`validate:data` 0 error / 0 warning；`npm test` 31 文件 / 410 用例通过；`build` 通过；`npm run test:e2e` 9 脚本 **200/200** 通过（原 7 脚本 135 + real-flow 49 + touch 16）。详见 `docs/PLAYTEST_REPORT.md` 第 9 节。
+- **仍未覆盖**：真机触控全流程、NG+ 二周目全流程、四方向多帧行走动画（保持程序化 bob/sway，素材未产出）、第三章背景美化未动（保持现有 PIL 程序绘制）、Boss 低等级/极限用药的穷举。

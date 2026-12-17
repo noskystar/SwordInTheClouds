@@ -237,3 +237,9 @@ public/assets/
 - **场景背景**：`public/assets/images/backgrounds/` 共 16 张 `bg_*.jpg`（1920×1080），其中原有 12 张由 AI 超分得到；本轮新增第三章 4 张：`bg_white_city.jpg`、`bg_sword_tomb.jpg`、`bg_seal_grounds.jpg`、`bg_memory_space.jpg`，由 PIL 程序绘制（1920×1080 JPEG q88），并在 `boot-scene.ts` 注册加载。灵丹殿复用既有 `bg_alchemy_hall.jpg`。
 - **音频**：`public/assets/audio/` 共 8 首 `bgm_*.mp3`，由 `AudioSystem` 按地图/战斗组切换；`seal_grounds` 归入 `bgm_sorrow`，`alchemy_hall` 使用 `bgm_meditation`。
 - **玩家行走动画说明**：现有 `player_sprite.png` 为 296×459 单帧 Q 版立绘；`player_walk_spritesheet.png` 为旧脚本由单帧复制生成的 64×24 四格表（四帧画面相同，不是真实多帧素材）；`player_walk.png` 为 1024×1024 单张图且未在 BootScene 登记。因此当前没有可用的四方向多帧行走素材，`src/entities/player.ts` 沿用程序化上下 bob + 轻微 rotation sway，并在移动时按水平方向翻转精灵；待后续产出真正的行走姿势表再替换 `setupAnimations`/`updateBob`。
+
+## 2026-12-17 补充：行走动画与触控验证
+
+- **行走动画**：本轮未获得真实四方向多帧行走素材，`src/entities/player.ts` 继续使用程序化上下 bob + 轻微 rotation sway，并按移动水平方向翻转单帧立绘；不伪造多帧动画。原 `player_walk_spritesheet.png`（四格同帧）与未登记的 `player_walk.png` 仍不作为动画使用。
+- **背景素材**：本轮未改美术/背景文件，第三章 4 张 `bg_white_city.jpg` / `bg_sword_tomb.jpg` / `bg_seal_grounds.jpg` / `bg_memory_space.jpg` 仍为 PIL 程序绘制（1920×1080 JPEG），文件名与 `BootScene` 注册保持不变。
+- **触控 UI**：移动端触控控件（虚拟摇杆 + E/B/M + 对话推进区）由 `TouchControls.createIfTouch` 在 `isTouchDevice()` 为真时创建；本轮修复了对话选项 `Text` 在 `pinToScreen` 容器内点击命中偏移的问题（子项设 `scrollFactor(0)`），并新增 `qa-scripts/e2e-touch-expansion.mjs` 做 `hasTouch + isMobile` 上下文触摸冒烟（16/16）。触控按钮的逻辑屏幕命中中心为 E≈440、B≈524、M≈608（y≈309.6），详见 `docs/PLAYTEST_REPORT.md` 第 9 节。

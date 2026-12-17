@@ -97,7 +97,7 @@ npm run build
 | `npm run typecheck` | 运行 TypeScript 类型检查 |
 | `npm test` | 运行 Vitest 单元测试（31 个文件 / 410 个用例） |
 | `npm run validate:data` | 校验任务、道具、技能、对话、地图数据引用完整性 |
-| `npm run test:e2e` | 针对 4173 生产预览运行 7 个 Playwright 端到端脚本（需先启动 preview） |
+| `npm run test:e2e` | 针对 4173 生产预览运行 9 个 Playwright 端到端脚本（需先启动 preview；含真实键盘/逐回合战斗流程与移动端触控冒烟） |
 
 ### 操作说明
 
@@ -115,7 +115,9 @@ npm run build
 端到端验证脚本：`e2e-final.mjs`（基础冒烟）、`e2e-playthrough.mjs`（主线全流程 + 读档 + 结局）、
 `e2e-systems.mjs`（菜单/背包/装备/合成/设置/存档导入导出）、`e2e-battle.mjs`（战斗/道具/奖励）、
 `e2e-map-portals.mjs`（13 条地图传送实际走位）、`e2e-branches.mjs`（分支与 5 结局）、
-`e2e-expansion.mjs`（灵丹殿与密室、双支线、第三章全流程、明雷遇敌、羁绊/剑心/成就页与 NG+）。
+`e2e-expansion.mjs`（灵丹殿与密室、双支线、第三章全流程、明雷遇敌、羁绊/剑心/成就页与 NG+）、
+`e2e-real-flow.mjs`（真实键盘对话选择 + 逐回合战斗：灵丹殿石门取证、双支线、守灵试炼与云深子 Boss 残血战败→重试→胜利、11 个新增传送门往返真实走位、good 结局与存档）、
+`e2e-touch-expansion.mjs`（移动端 hasTouch/isMobile 上下文：摇杆拖动、触摸 E 交互、触摸跳过打字与点选选项、触摸暂停菜单羁绊/剑心/成就页签与 M 键开关）。
 报告见 [docs/PLAYTEST_REPORT.md](./docs/PLAYTEST_REPORT.md)。
 
 ---
@@ -244,7 +246,7 @@ SwordInTheClouds/
 | Milestone 3：角色成长与物品 | ✅ 已完成 | 角色属性、境界、功法、剑心、物品栏、装备、合成 |
 | Milestone 4：世界与剧情 | ✅ 已完成 | 存档系统、昼夜循环、任务系统、13 张地图、第一章+第二章+第三章对话脚本、两条支线、多结局(5个) |
 | Milestone 5：UI与体验打磨 | ✅ 已完成 | 标题/对话/战斗 HUD、暂停菜单十二页签（含羁绊/剑心/成就）、背包/装备/合成/设置/存档、触控适配 |
-| Milestone 6：测试与发布 | ✅ 已完成 | 410 个单元测试、7 个 Playwright 端到端脚本、生产构建通过 |
+| Milestone 6：测试与发布 | ✅ 已完成 | 410 个单元测试、9 个 Playwright 端到端脚本（200 条断言）、生产构建通过 |
 
 ### 关键里程碑
 
@@ -256,7 +258,7 @@ SwordInTheClouds/
 
 | 指标 | 数值 |
 |------|------|
-| 总测试数 | 410（单元） + 135 条端到端通过断言 |
+| 总测试数 | 410（单元） + 200 条端到端通过断言（9 个脚本） |
 | 对话节点 | 110（chapter1 55 / alchemy 16 / chapter3 19 / side-quests 20；另有 demo 12） |
 | 地图数量 | 13 |
 | 结局数量 | 5（3主+2隐藏） |
